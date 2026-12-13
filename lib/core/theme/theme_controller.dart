@@ -10,11 +10,11 @@ class ThemeController extends ChangeNotifier {
   bool get isDarkShift => _mode == ThemeMode.dark;
 
   Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_prefKey);
-    if (saved == 'dark') {
-      _mode = ThemeMode.dark;
-    } else {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_prefKey);
+      _mode = saved == 'dark' ? ThemeMode.dark : ThemeMode.light;
+    } catch (_) {
       _mode = ThemeMode.light;
     }
     notifyListeners();
@@ -24,8 +24,15 @@ class ThemeController extends ChangeNotifier {
     if (_mode == nextMode) return;
     _mode = nextMode;
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefKey, nextMode == ThemeMode.dark ? 'dark' : 'light');
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _prefKey,
+        nextMode == ThemeMode.dark ? 'dark' : 'light',
+      );
+    } catch (_) {
+      // Ignore storage persistence errors in restricted browser contexts.
+    }
   }
 
   Future<void> toggle() =>

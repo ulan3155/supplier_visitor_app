@@ -177,15 +177,37 @@ class AppTheme {
   static const double radiusCard = 12;
   static const double radiusPanel = 16;
 
+  static String? _cachedUiFont;
+  static String? _cachedMonoFont;
+
+  static String? _resolveUiFont() {
+    if (_cachedUiFont != null) return _cachedUiFont;
+    try {
+      _cachedUiFont = GoogleFonts.plusJakartaSans().fontFamily;
+    } catch (_) {
+      _cachedUiFont = null;
+    }
+    return _cachedUiFont;
+  }
+
+  static String? _resolveMonoFont() {
+    if (_cachedMonoFont != null) return _cachedMonoFont;
+    try {
+      _cachedMonoFont = GoogleFonts.jetBrainsMono().fontFamily;
+    } catch (_) {
+      _cachedMonoFont = 'monospace';
+    }
+    return _cachedMonoFont;
+  }
+
   static TextStyle mono({
     required Color color,
     double fontSize = 13,
     FontWeight fontWeight = FontWeight.w500,
     double? letterSpacing,
   }) {
-    final monoFamily = GoogleFonts.jetBrainsMono().fontFamily;
     return TextStyle(
-      fontFamily: monoFamily,
+      fontFamily: _resolveMonoFont(),
       color: color,
       fontSize: fontSize,
       fontWeight: fontWeight,
@@ -202,7 +224,7 @@ class AppTheme {
 
   static ThemeData _buildTheme(Brightness brightness, PosPalette p) {
     final isDark = brightness == Brightness.dark;
-    final uiFontFamily = GoogleFonts.plusJakartaSans().fontFamily;
+    final uiFontFamily = _resolveUiFont();
     final baseTextTheme =
         (isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme)
             .apply(fontFamily: uiFontFamily);

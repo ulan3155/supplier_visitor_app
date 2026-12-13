@@ -44,6 +44,17 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   String _selectedId = 'dashboard';
+  late final Stream<PosSettings> _settingsStream;
+  late final Stream<List<VisitorCard>> _cardsStream;
+  late final Stream<List<Visit>> _visitsStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _settingsStream = widget.services.authRepository.watchSettings();
+    _cardsStream = widget.services.visitorCardRepository.watchCards();
+    _visitsStream = widget.services.visitRepository.watchVisits(limit: 50);
+  }
 
   List<_NavItem> get _navItems => [
         const _NavItem(
@@ -93,18 +104,18 @@ class _AppShellState extends State<AppShell> {
     final currentId = items[safeIndex].id;
 
     return StreamBuilder<PosSettings>(
-      stream: widget.services.authRepository.watchSettings(),
+      stream: _settingsStream,
       initialData: PosSettings.defaults,
       builder: (context, settingsSnap) {
         final settings = settingsSnap.data ?? PosSettings.defaults;
 
         return StreamBuilder<List<VisitorCard>>(
-          stream: widget.services.visitorCardRepository.watchCards(),
+          stream: _cardsStream,
           builder: (context, cardsSnap) {
             final cards = cardsSnap.data ?? const <VisitorCard>[];
 
             return StreamBuilder<List<Visit>>(
-              stream: widget.services.visitRepository.watchVisits(limit: 50),
+              stream: _visitsStream,
               builder: (context, visitsSnap) {
                 final visits = visitsSnap.data ?? const <Visit>[];
                 final activeCount = visits.where((v) => v.isActive).length;

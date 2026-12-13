@@ -16,6 +16,43 @@ import 'widgets/app_shell.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Never show a silent blank/grey box if a widget throws at runtime.
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      color: const Color(0xFFF5F6F7),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Terjadi kesalahan tampilan',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFB91C1C),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SelectableText(
+                  details.exceptionAsString(),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF111315),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  };
+
   final themeController = ThemeController();
   await themeController.load();
 
@@ -69,10 +106,14 @@ class PosGateApp extends StatefulWidget {
 
 class _PosGateAppState extends State<PosGateApp> {
   AppServices? _services;
+  late final ThemeData _lightTheme;
+  late final ThemeData _darkTheme;
 
   @override
   void initState() {
     super.initState();
+    _lightTheme = AppTheme.buildLight();
+    _darkTheme = AppTheme.buildDark();
     if (widget.firebaseReady) {
       _services = AppServices.create(themeController: widget.themeController);
     }
@@ -86,8 +127,8 @@ class _PosGateAppState extends State<PosGateApp> {
         return MaterialApp(
           title: '${AppConfig.appName} — ${AppConfig.appSubtitle}',
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.buildLight(),
-          darkTheme: AppTheme.buildDark(),
+          theme: _lightTheme,
+          darkTheme: _darkTheme,
           themeMode: widget.themeController.mode,
           home: widget.firebaseReady && _services != null
               ? _AuthGate(services: _services!)
@@ -101,16 +142,48 @@ class _PosGateAppState extends State<PosGateApp> {
   }
 }
 
-class _AuthGate extends StatelessWidget {
+class _AuthGate extends StatefulWidget {
   const _AuthGate({required this.services});
 
   final AppServices services;
 
   @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> {
+  late final Stream<User?> _authStream;
+  String? _watchedUid;
+  Stream<AppUser?>? _profileStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _authStream = widget.services.authRepository.authStateChanges;
+  }
+
+  Stream<AppUser?> _getProfileStream(String uid) {
+    if (_watchedUid != uid || _profileStream == null) {
+      _watchedUid = uid;
+      _profileStream = widget.services.authRepository.watchProfile(uid);
+    }
+    return _profileStream!;
+  }
+
+  @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: services.authRepository.authStateChanges,
+      stream: _authStream,
       builder: (context, authSnap) {
+        if (authSnap.hasError) {
+          return _ErrorRecoveryScaffold(
+            title: 'Gagal memuat sesi autentikasi',
+            message: authSnap.error.toString(),
+            onAction: () => setState(() {}),
+            actionLabel: 'Coba lagi',
+          );
+        }
+
         if (authSnap.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
@@ -119,12 +192,23 @@ class _AuthGate extends StatelessWidget {
 
         final firebaseUser = authSnap.data;
         if (firebaseUser == null) {
-          return LoginScreen(services: services);
+          _watchedUid = null;
+          _profileStream = null;
+          return LoginScreen(services: widget.services);
         }
 
         return StreamBuilder<AppUser?>(
-          stream: services.authRepository.watchProfile(firebaseUser.uid),
+          stream: _getProfileStream(firebaseUser.uid),
           builder: (context, profileSnap) {
+            if (profileSnap.hasError) {
+              return _ErrorRecoveryScaffold(
+                title: 'Gagal membaca profil petugas',
+                message: profileSnap.error.toString(),
+                onAction: widget.services.authRepository.signOut,
+                actionLabel: 'Keluar & masuk ulang',
+              );
+            }
+
             if (profileSnap.connectionState == ConnectionState.waiting) {
               return const Scaffold(
                 body: Center(child: CircularProgressIndicator()),
@@ -134,7 +218,7 @@ class _AuthGate extends StatelessWidget {
             final profile = profileSnap.data;
             if (profile == null) {
               return _BootstrapProfileView(
-                services: services,
+                services: widget.services,
                 firebaseUser: firebaseUser,
               );
             }
@@ -167,7 +251,7 @@ class _AuthGate extends StatelessWidget {
                           ),
                           const SizedBox(height: 20),
                           OutlinedButton(
-                            onPressed: services.authRepository.signOut,
+                            onPressed: widget.services.authRepository.signOut,
                             child: const Text('Keluar'),
                           ),
                         ],
@@ -178,10 +262,58 @@ class _AuthGate extends StatelessWidget {
               );
             }
 
-            return AppShell(services: services, currentUser: profile);
+            return AppShell(services: widget.services, currentUser: profile);
           },
         );
       },
+    );
+  }
+}
+
+class _ErrorRecoveryScaffold extends StatelessWidget {
+  const _ErrorRecoveryScaffold({
+    required this.title,
+    required this.message,
+    required this.onAction,
+    required this.actionLabel,
+  });
+
+  final String title;
+  final String message;
+  final VoidCallback onAction;
+  final String actionLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(LucideIcons.triangleAlert, size: 32, color: p.danger),
+                const SizedBox(height: 12),
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                SelectableText(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 20),
+                OutlinedButton(
+                  onPressed: onAction,
+                  child: Text(actionLabel),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
