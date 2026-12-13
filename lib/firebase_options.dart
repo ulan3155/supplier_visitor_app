@@ -21,18 +21,19 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'REPLACE_WITH_WEB_API_KEY',
-    appId: 'REPLACE_WITH_WEB_APP_ID',
-    messagingSenderId: 'REPLACE_WITH_SENDER_ID',
+    apiKey: 'AIzaSyBnVGo9g60bvuN1tIiqDBy0oheBjsWZepQ',
+    appId: '1:96919314798:web:13ebec9f6dcb1b7ef1617f',
+    messagingSenderId: '96919314798',
     projectId: 'supplier-visitor-app',
     authDomain: 'supplier-visitor-app.firebaseapp.com',
     storageBucket: 'supplier-visitor-app.firebasestorage.app',
+    measurementId: 'G-SMMQZNYF3Y',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'REPLACE_WITH_ANDROID_API_KEY',
-    appId: 'REPLACE_WITH_ANDROID_APP_ID',
-    messagingSenderId: 'REPLACE_WITH_SENDER_ID',
+    apiKey: 'AIzaSyA46pbJs2rOr80DV_EFA56jnqUE-myErSs',
+    appId: '1:96919314798:android:f15d394de998da2bf1617f',
+    messagingSenderId: '96919314798',
     projectId: 'supplier-visitor-app',
     storageBucket: 'supplier-visitor-app.firebasestorage.app',
   );

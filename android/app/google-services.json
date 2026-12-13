@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "96919314798",
+    "project_id": "supplier-visitor-app",
+    "storage_bucket": "supplier-visitor-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:96919314798:android:f15d394de998da2bf1617f",
+        "android_client_info": {
+          "package_name": "com.example.supplier_visitor_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA46pbJs2rOr80DV_EFA56jnqUE-myErSs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
