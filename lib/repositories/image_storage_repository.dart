@@ -1,8 +1,9 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
-import '../core/config/app_config.dart';
 
 enum EvidenceType {
   fotoWajah('foto_wajah', 'Foto Wajah (Live Selfie)'),
@@ -52,9 +53,22 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
 
   final SupabaseClient _client;
   final Map<String, _CachedSignedUrl> _urlCache = {};
+  final Map<String, Uint8List> _localCache = {};
 
   @override
   bool get isCloudStorageConfigured => true;
+
+  Future<String> _requireFirebaseIdToken() async {
+    final user = fb.FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw Exception('Sesi login Firebase tidak ditemukan. Silakan login ulang.');
+    }
+    final token = await user.getIdToken();
+    if (token == null || token.trim().isEmpty) {
+      throw Exception('Gagal mengambil token Firebase Auth untuk upload foto.');
+    }
+    return token;
+  }
 
   @override
   Future<String> uploadEvidence({
@@ -86,28 +100,34 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
     required Uint8List rawBytes,
   }) async {
     final compressed = await _compressBytes(rawBytes);
+    final token = await _requireFirebaseIdToken();
+
     try {
-      await _client.storage.from(AppConfig.supabaseEvidenceBucket).uploadBinary(
-            objectPath,
-            compressed,
-            fileOptions: const FileOptions(
-              contentType: 'image/jpeg',
-              upsert: true,
-            ),
-          );
-    } on StorageException catch (e) {
-      final msg = e.message.toLowerCase();
-      if (msg.contains('jwt') ||
-          msg.contains('row-level security') ||
-          e.statusCode == '401' ||
-          e.statusCode == '403') {
-        throw Exception(
-          'Upload foto ke Supabase ditolak (${e.message}). Pastikan Firebase Third-Party Auth (supplier-visitor-app) sudah diaktifkan di dashboard Supabase.',
-        );
+      final res = await _client.functions.invoke(
+        'visit-photo',
+        headers: {'Authorization': 'Bearer $token'},
+        body: {
+          'action': 'upload',
+          'path': objectPath,
+          'imageBase64': base64Encode(compressed),
+          'contentType': 'image/jpeg',
+        },
+      );
+      if (res.status >= 400) {
+        final msg = (res.data is Map && res.data['error'] != null)
+            ? res.data['error'].toString()
+            : 'HTTP ${res.status}';
+        throw Exception('Gagal mengunggah foto ke Supabase: $msg');
       }
-      throw Exception('Gagal mengunggah foto ke Supabase: ${e.message}');
+    } on FunctionException catch (e) {
+      final details = e.details is Map && (e.details as Map)['error'] != null
+          ? (e.details as Map)['error'].toString()
+          : (e.reasonPhrase ?? e.toString());
+      throw Exception('Upload foto ke Supabase ditolak: $details');
     }
+
     _urlCache.remove(objectPath);
+    _localCache[objectPath] = compressed;
     return objectPath;
   }
 
@@ -120,14 +140,25 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
       return cached.url;
     }
     try {
-      final url = await _client.storage
-          .from(AppConfig.supabaseEvidenceBucket)
-          .createSignedUrl(path, 900); // 15 minutes
-      _urlCache[path] = _CachedSignedUrl(
-        url,
-        now.add(const Duration(minutes: 12)),
+      final token = await _requireFirebaseIdToken();
+      final res = await _client.functions.invoke(
+        'visit-photo',
+        headers: {'Authorization': 'Bearer $token'},
+        body: {
+          'action': 'signed-url',
+          'path': path,
+        },
       );
-      return url;
+      final data = res.data;
+      final url = data is Map ? data['signedUrl'] as String? : null;
+      if (url != null && url.isNotEmpty) {
+        _urlCache[path] = _CachedSignedUrl(
+          url,
+          now.add(const Duration(minutes: 12)),
+        );
+        return url;
+      }
+      return null;
     } catch (e) {
       debugPrint('Failed to create Supabase signed URL: $e');
       return null;
@@ -135,7 +166,7 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
   }
 
   @override
-  Uint8List? getLocalPreviewBytes(String path) => null;
+  Uint8List? getLocalPreviewBytes(String path) => _localCache[path];
 
   Future<Uint8List> _compressBytes(Uint8List rawBytes) async {
     try {
