@@ -60,7 +60,7 @@ class _AppShellState extends State<AppShell> {
   List<_NavItem> get _navItems => [
         const _NavItem(
           id: 'dashboard',
-          label: 'Aktif',
+          label: 'Dashboard',
           icon: LucideIcons.layoutDashboard,
         ),
         const _NavItem(
@@ -176,24 +176,29 @@ class _AppShellState extends State<AppShell> {
                       ],
                     ),
                     actions: [
-                      IconButton(
+                      _mobileNavAction(
+                        context,
+                        selected: currentId == 'reports',
+                        icon: LucideIcons.fileText,
+                        tooltip: 'Laporan PDF',
                         onPressed: () =>
                             setState(() => _selectedId = 'reports'),
-                        icon: const Icon(LucideIcons.fileText, size: 18),
-                        tooltip: 'Laporan PDF',
                       ),
-                      IconButton(
-                        onPressed: () =>
-                            setState(() => _selectedId = 'cards'),
-                        icon: const Icon(LucideIcons.qrCode, size: 18),
+                      _mobileNavAction(
+                        context,
+                        selected: currentId == 'cards',
+                        icon: LucideIcons.qrCode,
                         tooltip: 'Master Kartu QR',
+                        onPressed: () => setState(() => _selectedId = 'cards'),
                       ),
                       if (widget.currentUser.isAdmin)
-                        IconButton(
+                        _mobileNavAction(
+                          context,
+                          selected: currentId == 'admin',
+                          icon: LucideIcons.slidersHorizontal,
+                          tooltip: 'Admin & Pengaturan',
                           onPressed: () =>
                               setState(() => _selectedId = 'admin'),
-                          icon: const Icon(LucideIcons.slidersHorizontal, size: 18),
-                          tooltip: 'Admin & Pengaturan',
                         ),
                       IconButton(
                         onPressed: widget.services.themeController.toggle,
@@ -241,6 +246,27 @@ class _AppShellState extends State<AppShell> {
           },
         );
       },
+    );
+  }
+
+  Widget _mobileNavAction(
+    BuildContext context, {
+    required bool selected,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onPressed,
+  }) {
+    final p = context.palette;
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      style: selected
+          ? IconButton.styleFrom(
+              backgroundColor: p.accentTint,
+              foregroundColor: p.accentInk,
+            )
+          : null,
+      icon: Icon(icon, size: 18),
     );
   }
 
@@ -315,10 +341,12 @@ class _AppShellState extends State<AppShell> {
                         height: 36,
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         decoration: BoxDecoration(
-                          color: selected ? p.surfaceActive : Colors.transparent,
+                          color: selected ? p.accentTint : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: selected ? p.border : Colors.transparent,
+                            color: selected
+                                ? p.accent.withValues(alpha: 0.35)
+                                : Colors.transparent,
                           ),
                         ),
                         child: Row(
@@ -328,7 +356,7 @@ class _AppShellState extends State<AppShell> {
                               child: Icon(
                                 item.icon,
                                 size: 17,
-                                color: selected ? p.textPrimary : p.textMuted,
+                                color: selected ? p.accentInk : p.textMuted,
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -336,10 +364,11 @@ class _AppShellState extends State<AppShell> {
                               child: Text(
                                 item.label,
                                 style: textTheme.bodyMedium?.copyWith(
-                                  color:
-                                      selected ? p.textPrimary : p.textSecondary,
+                                  color: selected
+                                      ? p.accentInk
+                                      : p.textSecondary,
                                   fontWeight: selected
-                                      ? FontWeight.w500
+                                      ? FontWeight.w600
                                       : FontWeight.w400,
                                 ),
                               ),

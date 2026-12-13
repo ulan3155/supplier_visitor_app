@@ -9,6 +9,7 @@ import '../../models/app_user.dart';
 import '../../models/pos_settings.dart';
 import '../../models/visitor_card.dart';
 import '../../services/qr_card_pdf_service.dart';
+import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visitor_card_badge.dart';
 
 /// Master Kartu VISITOR with scannable QR code per card and printable PDF export.
@@ -223,59 +224,32 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
     final availableCount = widget.cards.where((c) => c.isAvailable).length;
     final borrowedCount = widget.cards.where((c) => c.isBorrowed).length;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1400),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Master Kartu VISITOR QR', style: textTheme.headlineMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        '$availableCount tersedia · $borrowedCount sedang dipinjam · Total ${widget.cards.length} kartu',
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (widget.cards.isNotEmpty)
-                        OutlinedButton.icon(
-                          onPressed: _busy ? null : () => _printQrCards(activeCards),
-                          icon: const Icon(LucideIcons.printer, size: 16),
-                          label: const Text('Cetak PDF Kartu QR'),
-                        ),
-                      if (widget.currentUser.isAdmin) ...[
-                        if (widget.cards.length < 20)
-                          OutlinedButton.icon(
-                            onPressed: _busy ? null : _seedDefaults,
-                            icon: const Icon(LucideIcons.layers, size: 16),
-                            label: const Text('Seed VIS-01 s/d VIS-20'),
-                          ),
-                        FilledButton.icon(
-                          onPressed: _busy ? null : _addCardDialog,
-                          icon: const Icon(LucideIcons.plus, size: 16),
-                          label: const Text('Tambah Kartu'),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
+    return PosPageLayout(
+      title: 'Master Kartu VISITOR QR',
+      subtitle:
+          '$availableCount tersedia · $borrowedCount sedang dipinjam · Total ${widget.cards.length} kartu',
+      actions: [
+        if (widget.cards.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _printQrCards(activeCards),
+            icon: const Icon(LucideIcons.printer, size: 16),
+            label: const Text('Cetak PDF Kartu QR'),
+          ),
+        if (widget.currentUser.isAdmin) ...[
+          if (widget.cards.length < 20)
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _seedDefaults,
+              icon: const Icon(LucideIcons.layers, size: 16),
+              label: const Text('Seed VIS-01 s/d VIS-20'),
+            ),
+          FilledButton.icon(
+            onPressed: _busy ? null : _addCardDialog,
+            icon: const Icon(LucideIcons.plus, size: 16),
+            label: const Text('Tambah Kartu'),
+          ),
+        ],
+      ],
+      children: [
 
               if (widget.cards.isEmpty)
                 Container(
@@ -437,10 +411,7 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
                     );
                   },
                 ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

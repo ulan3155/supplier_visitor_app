@@ -435,24 +435,38 @@ class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: p.surfaceSubtle,
-        selectedColor: p.surfaceActive,
-        labelStyle: textTheme.labelMedium!,
-        side: BorderSide(color: p.border),
+        showCheckmark: false,
+        backgroundColor: p.surface,
+        selectedColor: p.accentTint,
+        surfaceTintColor: Colors.transparent,
+        labelStyle: WidgetStateTextStyle.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return textTheme.labelMedium!.copyWith(
+            color: selected ? p.accentInk : p.textSecondary,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          );
+        }),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return BorderSide(
+            color: selected ? p.accent : p.border,
+            width: selected ? 1.2 : 1,
+          );
+        }),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusControl),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: p.surface,
-        indicatorColor: p.surfaceActive,
+        indicatorColor: p.accentTint,
         elevation: 0,
         height: 64,
         surfaceTintColor: Colors.transparent,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelSmall?.copyWith(
-            color: selected ? p.textPrimary : p.textMuted,
+            color: selected ? p.accentInk : p.textMuted,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
           );
         }),
@@ -460,7 +474,7 @@ class AppTheme {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
             size: 18,
-            color: selected ? p.textPrimary : p.textMuted,
+            color: selected ? p.accentInk : p.textMuted,
           );
         }),
       ),

@@ -12,6 +12,7 @@ import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
 import '../../widgets/active_visit_card.dart';
 import '../../widgets/checkout_confirm_dialog.dart';
+import '../../widgets/pos_page_layout.dart';
 import '../../widgets/qr_scanner_dialog.dart';
 import '../../widgets/visit_detail_sheet.dart';
 import '../../widgets/visitor_card_badge.dart';
@@ -167,54 +168,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
           v.vehiclePlate.toLowerCase().contains(q);
     }).toList();
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1400),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Context header + primary & secondary action
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Pos Keamanan Hari Ini',
-                        style: textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${DateFormatters.dayHeading(now)} · ${widget.settings.siteLocation}',
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _handleScanQrCheckOut,
-                        icon: const Icon(LucideIcons.scanLine, size: 16),
-                        label: const Text('Scan QR Pengembalian'),
-                      ),
-                      FilledButton.icon(
-                        onPressed: widget.onOpenCheckIn,
-                        icon: const Icon(LucideIcons.plus, size: 16),
-                        label: const Text('Tambah Kunjungan'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
+    return PosPageLayout(
+      title: 'Dashboard',
+      subtitle:
+          '${DateFormatters.dayHeading(now)} · ${widget.settings.siteLocation}',
+      actions: [
+        OutlinedButton.icon(
+          onPressed: _handleScanQrCheckOut,
+          icon: const Icon(LucideIcons.scanLine, size: 16),
+          label: const Text('Scan QR Pengembalian'),
+        ),
+        FilledButton.icon(
+          onPressed: widget.onOpenCheckIn,
+          icon: const Icon(LucideIcons.plus, size: 16),
+          label: const Text('Tambah Kunjungan'),
+        ),
+      ],
+      children: [
 
               // Empty master cards notice
               if (widget.cards.isEmpty) ...[
@@ -479,10 +449,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
               ],
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

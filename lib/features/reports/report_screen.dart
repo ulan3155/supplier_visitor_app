@@ -9,6 +9,7 @@ import '../../models/app_user.dart';
 import '../../models/pos_settings.dart';
 import '../../models/visit.dart';
 import '../../services/pdf_report_service.dart';
+import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visitor_card_badge.dart';
 
 class ReportScreen extends StatefulWidget {
@@ -157,57 +158,27 @@ class _ReportScreenState extends State<ReportScreen> {
         .where((v) => v.isOverstay(widget.settings.overstayHours))
         .length;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1400),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Laporan Keamanan Kunjungan',
-                        style: textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Periode ${DateFormatters.date(_startDate)} s/d ${DateFormatters.date(_endDate)}',
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _exporting
-                            ? null
-                            : () => _printOrExportPdf(shareOnly: true),
-                        icon: const Icon(LucideIcons.download, size: 16),
-                        label: const Text('Export PDF'),
-                      ),
-                      FilledButton.icon(
-                        onPressed: _exporting
-                            ? null
-                            : () => _printOrExportPdf(shareOnly: false),
-                        icon: const Icon(LucideIcons.printer, size: 16),
-                        label: const Text('Cetak Laporan'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
+    return PosPageLayout(
+      title: 'Laporan Keamanan Kunjungan',
+      subtitle:
+          'Periode ${DateFormatters.date(_startDate)} s/d ${DateFormatters.date(_endDate)}',
+      actions: [
+        OutlinedButton.icon(
+          onPressed: _exporting
+              ? null
+              : () => _printOrExportPdf(shareOnly: true),
+          icon: const Icon(LucideIcons.download, size: 16),
+          label: const Text('Export PDF'),
+        ),
+        FilledButton.icon(
+          onPressed: _exporting
+              ? null
+              : () => _printOrExportPdf(shareOnly: false),
+          icon: const Icon(LucideIcons.printer, size: 16),
+          label: const Text('Cetak Laporan'),
+        ),
+      ],
+      children: [
 
               // Date & status toolbar
               Wrap(
@@ -234,23 +205,27 @@ class _ReportScreenState extends State<ReportScreen> {
                   ),
                   const SizedBox(width: 8),
                   ChoiceChip(
+                    showCheckmark: false,
                     label: const Text('Semua status'),
                     selected: _statusFilter == 'all',
                     onSelected: (_) => setState(() => _statusFilter = 'all'),
                   ),
                   ChoiceChip(
+                    showCheckmark: false,
                     label: const Text('Dipinjam'),
                     selected: _statusFilter == 'dipinjam',
                     onSelected: (_) =>
                         setState(() => _statusFilter = 'dipinjam'),
                   ),
                   ChoiceChip(
+                    showCheckmark: false,
                     label: const Text('Selesai'),
                     selected: _statusFilter == 'selesai',
                     onSelected: (_) =>
                         setState(() => _statusFilter = 'selesai'),
                   ),
                   ChoiceChip(
+                    showCheckmark: false,
                     label: const Text('Instansi / Darurat'),
                     selected: _statusFilter == 'khusus',
                     onSelected: (_) =>
@@ -432,10 +407,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

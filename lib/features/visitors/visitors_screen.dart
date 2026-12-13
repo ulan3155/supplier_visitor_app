@@ -11,6 +11,7 @@ import '../../models/app_user.dart';
 import '../../models/identity_type.dart';
 import '../../models/visitor_profile.dart';
 import '../../repositories/image_storage_repository.dart';
+import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visitor_card_badge.dart';
 
 enum _VisitorFilter { all, verified, blacklist, inactive }
@@ -167,97 +168,71 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
     final verifiedCount = _visitors.where((v) => v.isVerified).length;
     final blacklistCount = _visitors.where((v) => v.isBlacklisted).length;
 
-    return RefreshIndicator(
+    return PosPageLayout(
+      title: 'Data Visitor',
+      subtitle:
+          '${_visitors.length} dimuat · $verifiedCount terverifikasi · $blacklistCount blacklist${_hasMore ? ' (scroll untuk muat lagi)' : ''}',
+      scrollController: _scrollController,
       onRefresh: _refresh,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1400),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Data Visitor', style: textTheme.headlineMedium),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${_visitors.length} dimuat · $verifiedCount terverifikasi · $blacklistCount blacklist${_hasMore ? ' (scroll untuk muat lagi)' : ''}',
-                          style: textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _initialLoading ? null : _refresh,
-                          icon: const Icon(LucideIcons.refreshCw, size: 15),
-                          label: const Text('Muat ulang'),
-                        ),
-                        FilledButton.icon(
-                          onPressed: () => _openForm(),
-                          icon: const Icon(LucideIcons.userPlus, size: 16),
-                          label: const Text('Tambah Visitor'),
-                        ),
-                      ],
-                    ),
-                  ],
+      actions: [
+        OutlinedButton.icon(
+          onPressed: _initialLoading ? null : _refresh,
+          icon: const Icon(LucideIcons.refreshCw, size: 15),
+          label: const Text('Muat ulang'),
+        ),
+        FilledButton.icon(
+          onPressed: () => _openForm(),
+          icon: const Icon(LucideIcons.userPlus, size: 16),
+          label: const Text('Tambah Visitor'),
+        ),
+      ],
+      children: [
+        // Search & Filter Bar
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 300,
+              child: TextField(
+                onChanged: (val) => setState(() => _query = val),
+                decoration: const InputDecoration(
+                  hintText: 'Cari nama, KTP/SIM/Paspor, instansi, HP, plat',
+                  prefixIcon: Icon(LucideIcons.search, size: 16),
                 ),
-              const SizedBox(height: 20),
-
-              // Search & Filter Bar
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 300,
-                    child: TextField(
-                      onChanged: (val) => setState(() => _query = val),
-                      decoration: const InputDecoration(
-                        hintText: 'Cari nama, KTP/SIM/Paspor, instansi, HP, plat',
-                        prefixIcon: Icon(LucideIcons.search, size: 16),
-                      ),
-                    ),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Semua'),
-                    selected: _filter == _VisitorFilter.all,
-                    onSelected: (_) =>
-                        setState(() => _filter = _VisitorFilter.all),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Terverifikasi'),
-                    selected: _filter == _VisitorFilter.verified,
-                    onSelected: (_) =>
-                        setState(() => _filter = _VisitorFilter.verified),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Blacklist'),
-                    selected: _filter == _VisitorFilter.blacklist,
-                    onSelected: (_) =>
-                        setState(() => _filter = _VisitorFilter.blacklist),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Nonaktif'),
-                    selected: _filter == _VisitorFilter.inactive,
-                    onSelected: (_) =>
-                        setState(() => _filter = _VisitorFilter.inactive),
-                  ),
-                ],
               ),
+            ),
+            ChoiceChip(
+              showCheckmark: false,
+              label: const Text('Semua'),
+              selected: _filter == _VisitorFilter.all,
+              onSelected: (_) =>
+                  setState(() => _filter = _VisitorFilter.all),
+            ),
+            ChoiceChip(
+              showCheckmark: false,
+              label: const Text('Terverifikasi'),
+              selected: _filter == _VisitorFilter.verified,
+              onSelected: (_) =>
+                  setState(() => _filter = _VisitorFilter.verified),
+            ),
+            ChoiceChip(
+              showCheckmark: false,
+              label: const Text('Blacklist'),
+              selected: _filter == _VisitorFilter.blacklist,
+              onSelected: (_) =>
+                  setState(() => _filter = _VisitorFilter.blacklist),
+            ),
+            ChoiceChip(
+              showCheckmark: false,
+              label: const Text('Nonaktif'),
+              selected: _filter == _VisitorFilter.inactive,
+              onSelected: (_) =>
+                  setState(() => _filter = _VisitorFilter.inactive),
+            ),
+          ],
+        ),
               const SizedBox(height: 16),
 
               if (_initialLoading)
@@ -505,11 +480,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                             ),
                 ),
               ],
-            ],
-          ),
-        ),
-      ),
-    ),
+      ],
     );
   }
 }

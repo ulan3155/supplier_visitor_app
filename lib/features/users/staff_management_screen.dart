@@ -6,6 +6,7 @@ import '../../core/di/app_services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/app_user.dart';
 import '../../models/pos_settings.dart';
+import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visitor_card_badge.dart';
 
 /// Admin-only console for managing security/admin staff and pos configuration.
@@ -200,21 +201,18 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Admin & Pengaturan Pos', style: textTheme.headlineMedium),
-              const SizedBox(height: 4),
-              Text(
-                'Kelola petugas security, batas jam overstay, dan identitas kop laporan PDF.',
-                style: textTheme.bodySmall,
-              ),
-              const SizedBox(height: 24),
+    return PosPageLayout(
+      title: 'Admin & Pengaturan Pos',
+      subtitle:
+          'Kelola petugas security, batas jam overstay, dan identitas kop laporan PDF.',
+      actions: [
+        FilledButton.icon(
+          onPressed: _createStaffDialog,
+          icon: const Icon(LucideIcons.userPlus, size: 16),
+          label: const Text('Tambah Petugas'),
+        ),
+      ],
+      children: [
 
               // Pos settings card
               Container(
@@ -303,18 +301,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
               const SizedBox(height: 24),
 
               // Staff management header
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Daftar petugas & admin', style: textTheme.titleLarge),
-                  ),
-                  FilledButton.icon(
-                    onPressed: _createStaffDialog,
-                    icon: const Icon(LucideIcons.userPlus, size: 16),
-                    label: const Text('Tambah Petugas'),
-                  ),
-                ],
-              ),
+              Text('Daftar petugas & admin', style: textTheme.titleLarge),
               const SizedBox(height: 12),
 
               StreamBuilder<List<AppUser>>(
@@ -429,10 +416,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                   );
                 },
               ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

@@ -10,6 +10,7 @@ import '../../models/app_user.dart';
 import '../../models/pos_settings.dart';
 import '../../models/visit.dart';
 import '../../widgets/checkout_confirm_dialog.dart';
+import '../../widgets/pos_page_layout.dart';
 import '../../widgets/qr_scanner_dialog.dart';
 import '../../widgets/visit_detail_sheet.dart';
 import '../../widgets/visitor_card_badge.dart';
@@ -179,40 +180,18 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
       (sum, v) => sum + v.allCardIds.length,
     );
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1320),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header + Scan QR primary CTA
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Check-Out Tamu', style: textTheme.headlineMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${activeVisits.length} kunjungan aktif · $totalCardsOut kartu VISITOR di area · ${completedToday.length} selesai hari ini',
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                  FilledButton.icon(
-                    onPressed: _scanQrCheckOut,
-                    icon: const Icon(LucideIcons.scanLine, size: 16),
-                    label: const Text('Scan QR Check-Out'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
+    return PosPageLayout(
+      title: 'Check-Out Tamu',
+      subtitle:
+          '${activeVisits.length} kunjungan aktif · $totalCardsOut kartu VISITOR di area · ${completedToday.length} selesai hari ini',
+      actions: [
+        FilledButton.icon(
+          onPressed: _scanQrCheckOut,
+          icon: const Icon(LucideIcons.scanLine, size: 16),
+          label: const Text('Scan QR Check-Out'),
+        ),
+      ],
+      children: [
 
               // Search & Filter Bar
               Wrap(
@@ -443,15 +422,13 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
                   ),
                 ),
               ],
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 
   Widget _chip(String label, _CheckOutFilter value) {
     return ChoiceChip(
+      showCheckmark: false,
       label: Text(label),
       selected: _filter == value,
       onSelected: (_) => setState(() => _filter = value),

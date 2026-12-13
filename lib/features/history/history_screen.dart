@@ -7,6 +7,7 @@ import '../../core/utils/date_formatters.dart';
 import '../../models/app_user.dart';
 import '../../models/pos_settings.dart';
 import '../../models/visit.dart';
+import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visit_detail_sheet.dart';
 import '../../widgets/visitor_card_badge.dart';
 
@@ -203,44 +204,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return true;
     }).toList();
 
-    return RefreshIndicator(
+    return PosPageLayout(
+      title: 'Riwayat Kunjungan',
+      subtitle:
+          '${filtered.length} ditampilkan dari ${_items.length} log dimuat${_hasMore ? ' (scroll untuk muat lagi)' : ''}',
+      scrollController: _scrollController,
       onRefresh: _refresh,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1400),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Riwayat Kunjungan',
-                            style: textTheme.headlineMedium,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${filtered.length} ditampilkan dari ${_items.length} log dimuat${_hasMore ? ' (scroll untuk muat lagi)' : ''}',
-                            style: textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _initialLoading ? null : _refresh,
-                      icon: const Icon(LucideIcons.refreshCw, size: 15),
-                      label: const Text('Muat ulang'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
+      actions: [
+        OutlinedButton.icon(
+          onPressed: _initialLoading ? null : _refresh,
+          icon: const Icon(LucideIcons.refreshCw, size: 15),
+          label: const Text('Muat ulang'),
+        ),
+      ],
+      children: [
 
                 // Search & Filter Bar
                 Wrap(
@@ -358,16 +335,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               ),
                   ),
                 ],
-              ],
-            ),
-          ),
-        ),
-      ),
+      ],
     );
   }
 
   Widget _filterChip(String label, _HistoryFilter value) {
     return ChoiceChip(
+      showCheckmark: false,
       label: Text(label),
       selected: _filter == value,
       onSelected: (_) => setState(() => _filter = value),

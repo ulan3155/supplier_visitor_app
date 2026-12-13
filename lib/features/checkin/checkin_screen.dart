@@ -12,6 +12,7 @@ import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
 import '../../models/visitor_profile.dart';
 import '../../repositories/image_storage_repository.dart';
+import '../../widgets/pos_page_layout.dart';
 import '../../widgets/qr_scanner_dialog.dart';
 import '../../widgets/visitor_card_badge.dart';
 
@@ -504,25 +505,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final textTheme = Theme.of(context).textTheme;
     final errors = _validation?.fieldErrors ?? const <String, String>{};
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 900),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Check-In Tamu Digital', style: textTheme.headlineMedium),
-              const SizedBox(height: 4),
-              Text(
-                'Pilih mode Check-In sesuai kategori tamu (Reguler, Instansi/Rombongan, atau Darurat).',
-                style: textTheme.bodySmall,
-              ),
-              const SizedBox(height: 20),
-
-              // 3 Mode Selector
-              _buildModeSelector(context),
-              const SizedBox(height: 16),
+    return PosPageLayout(
+      title: 'Check-In Tamu Digital',
+      subtitle:
+          'Pilih mode Check-In sesuai kategori tamu (Reguler, Instansi/Rombongan, atau Darurat).',
+      children: [
+        // 3 Mode Selector
+        _buildModeSelector(context),
+        const SizedBox(height: 16),
 
               if (_validation != null && !_validation!.isValid) ...[
                 Container(
@@ -655,10 +645,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
   }
 
@@ -691,8 +678,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
           runSpacing: gap,
           children: VisitCategory.values.map((cat) {
             final selected = _category == cat;
-            final accentColor =
-                cat == VisitCategory.darurat ? p.danger : p.accent;
+            final isDarurat = cat == VisitCategory.darurat;
+            final accentColor = isDarurat ? p.danger : p.accent;
+            final accentTint = isDarurat ? p.dangerTint : p.accentTint;
+            final accentInk = isDarurat ? p.danger : p.accentInk;
             final icon = switch (cat) {
               VisitCategory.reguler => LucideIcons.userCheck,
               VisitCategory.instansi => LucideIcons.landmark,
@@ -706,7 +695,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: selected ? p.surfaceActive : p.surface,
+                    color: selected ? accentTint : p.surface,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: selected ? accentColor : p.border,
@@ -718,7 +707,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                       Icon(
                         icon,
                         size: 18,
-                        color: selected ? accentColor : p.textMuted,
+                        color: selected ? accentInk : p.textMuted,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -728,7 +717,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             Text(
                               cat.label,
                               style: textTheme.titleSmall?.copyWith(
-                                color: p.textPrimary,
+                                color: selected ? accentInk : p.textPrimary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -1204,12 +1193,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
               children: EmergencyCategories.all.map((cat) {
                 final selected = _emergencyCategory == cat;
                 return ChoiceChip(
+                  showCheckmark: false,
                   selected: selected,
                   label: Text(cat),
                   selectedColor: p.dangerTint,
+                  side: BorderSide(
+                    color: selected ? p.danger : p.border,
+                    width: selected ? 1.2 : 1,
+                  ),
                   labelStyle: textTheme.labelMedium?.copyWith(
-                    color: selected ? p.danger : p.textPrimary,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected ? p.danger : p.textSecondary,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                   onSelected: (_) => setState(() {
                     _emergencyCategory = cat;
@@ -1389,6 +1383,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
             children: allowedTypes.map((type) {
               final selected = _idType == type;
               return ChoiceChip(
+                showCheckmark: false,
                 selected: selected,
                 label: Text(
                   type == IdentityType.idCard ? 'ID Card Pegawai' : type.label,
@@ -1647,12 +1642,22 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 runSpacing: 8,
                 children: _availableCards.map((card) {
                   final isPicked = _selectedCardIds.contains(card.id);
+                  final isDarurat = _category == VisitCategory.darurat;
+                  final activeTint = isDarurat ? p.dangerTint : p.accentTint;
+                  final activeBorder = isDarurat ? p.danger : p.accent;
+                  final activeInk = isDarurat ? p.danger : p.accentInk;
                   return FilterChip(
+                    showCheckmark: false,
                     selected: isPicked,
+                    selectedColor: activeTint,
+                    side: BorderSide(
+                      color: isPicked ? activeBorder : p.border,
+                      width: isPicked ? 1.2 : 1,
+                    ),
                     label: Text(
                       card.cardNumber,
                       style: AppTheme.mono(
-                        color: isPicked ? p.accentInk : p.textPrimary,
+                        color: isPicked ? activeInk : p.textPrimary,
                         fontSize: 12,
                         fontWeight:
                             isPicked ? FontWeight.w600 : FontWeight.w500,
