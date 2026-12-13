@@ -42,23 +42,26 @@ class VisitDetailSheet extends StatelessWidget {
   }
 
   Future<void> _handleCheckOut(BuildContext context) async {
-    final confirmed = await CheckOutConfirmDialog.show(
+    final result = await CheckOutConfirmDialog.show(
       context,
       visit: visit,
       overstayHours: overstayHours,
     );
-    if (!confirmed || !context.mounted) return;
+    if (!result.confirmed || !context.mounted) return;
     try {
       await services.visitRepository.checkOut(
         visit: visit,
         officer: currentUser,
+        checkOutNotes: result.notes,
       );
       if (context.mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Kunjungan ${visit.visitorCardNumber} selesai dan kartu kembali tersedia',
+              visit.hasVisitorCard
+                  ? 'Check-Out selesai · Kartu ${visit.allCardsSummary} kembali tersedia'
+                  : 'Check-Out ${visit.displayPrimaryTitle} selesai',
             ),
           ),
         );
@@ -258,10 +261,11 @@ class VisitDetailSheet extends StatelessWidget {
             : (visit.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
 
     final evidencePaths = <(String, String)>[
-      if (visit.ktpPhotoPath != null && visit.ktpPhotoPath!.isNotEmpty)
-        ('Tanda Pengenal (${visit.guaranteedIdLabel})', visit.ktpPhotoPath!),
-      if (visit.vehiclePhotoPath != null && visit.vehiclePhotoPath!.isNotEmpty)
-        ('Kendaraan / Tamu', visit.vehiclePhotoPath!),
+      if (visit.facePhotoPath != null && visit.facePhotoPath!.isNotEmpty)
+        ('Foto Wajah (Live Selfie)', visit.facePhotoPath!),
+      if (visit.assignmentLetterPhotoPath != null &&
+          visit.assignmentLetterPhotoPath!.isNotEmpty)
+        ('Surat Tugas / SPK', visit.assignmentLetterPhotoPath!),
     ];
 
     return Dialog(
@@ -300,40 +304,40 @@ class VisitDetailSheet extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(visit.visitorName, style: textTheme.headlineSmall),
+                    Text(visit.displayPrimaryTitle, style: textTheme.headlineSmall),
                     const SizedBox(height: 4),
                     Text(
-                      '${visit.companyName} · ${visit.phoneNumber}',
+                      visit.displaySecondarySubtitle,
                       style: textTheme.bodyMedium?.copyWith(
                         color: p.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 20),
                     _infoGrid(context, [
-                      ('Kategori', visit.visitCategory.label),
+                      ('Mode Check-In', visit.visitCategory.label),
+                      if (visit.emergencyCategory.isNotEmpty)
+                        ('Kategori darurat', visit.emergencyCategory),
                       ('Jumlah orang', '${visit.personCount} orang'),
-                      if (visit.hasVisitorCard)
-                        ('Kartu VISITOR', visit.allCardsSummary),
-                      if (visit.officialLetterNumber.isNotEmpty)
-                        ('No. Surat Tugas', visit.officialLetterNumber),
+                      ('Kartu VISITOR', visit.allCardsSummary),
+                      ('Tujuan / PIC', visit.hostTarget),
                       ('Keperluan', visit.visitPurpose),
+                      if (visit.escortName.isNotEmpty)
+                        ('Pendamping / Pengawal', visit.escortName),
+                      if (visit.vehicleType.isNotEmpty ||
+                          visit.vehiclePlate.isNotEmpty)
+                        (
+                          'Kendaraan',
+                          [
+                            if (visit.vehicleType.isNotEmpty) visit.vehicleType,
+                            if (visit.vehiclePlate.isNotEmpty)
+                              visit.vehiclePlate,
+                          ].join(' · '),
+                        ),
                       (
-                        'Tujuan / menemui',
-                        visit.hostTarget.isEmpty ? '-' : visit.hostTarget,
-                      ),
-                      (
-                        'Plat kendaraan',
-                        visit.vehiclePlate.isEmpty ? '-' : visit.vehiclePlate,
-                      ),
-                      (
-                        visit.ktpGuaranteed
-                            ? 'Jaminan ${visit.guaranteedIdLabel}'
-                            : 'Jaminan identitas',
-                        !visit.ktpGuaranteed
-                            ? 'Tanpa jaminan (${visit.visitCategory.label})'
-                            : (visit.ktpReturned
-                                ? 'Sudah dikembalikan'
-                                : 'Ditahan di pos'),
+                        'Identitas (UU PDP)',
+                        visit.idVerifiedVisually
+                            ? '${visit.guaranteedIdLabel} (Verifikasi visual, tanpa simpan foto ID)'
+                            : 'Fast-Track Darurat',
                       ),
                       ('Durasi', DateFormatters.duration(visit.elapsedDuration())),
                       ('Check-in', DateFormatters.dateTime(visit.checkInAt)),
@@ -349,6 +353,37 @@ class VisitDetailSheet extends StatelessWidget {
                         visit.checkOutOfficerName ?? '-',
                       ),
                     ]),
+                    if (visit.participantList.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Text('Daftar peserta rombongan', style: textTheme.labelMedium),
+                      const SizedBox(height: 6),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: p.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          visit.participantList,
+                          style: textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                    if (visit.checkOutNotes.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      Text('Catatan Check-Out', style: textTheme.labelMedium),
+                      const SizedBox(height: 6),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: p.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(visit.checkOutNotes, style: textTheme.bodyMedium),
+                      ),
+                    ],
                     if (visit.notes.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       Text('Catatan', style: textTheme.labelMedium),

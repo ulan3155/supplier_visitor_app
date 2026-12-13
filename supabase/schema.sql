@@ -1,5 +1,5 @@
 -- =============================================================================
--- PosGate Visitor Security App - Supabase Postgres + Private Storage Schema
+-- PosGate Visitor Management System - Supabase Postgres + Private Storage Schema
 -- Compatible with Firebase Third-Party Auth in Supabase
 -- =============================================================================
 
@@ -56,26 +56,36 @@ create table if not exists public.visitors (
   updated_by_uid text not null
 );
 
--- 3. Tabel Kunjungan Keamanan Pos Security
+-- 3. Tabel Kunjungan Buku Tamu Digital (Reguler / Instansi / Darurat)
 create table if not exists public.kunjungan (
   id uuid primary key default gen_random_uuid(),
   visit_category text not null default 'reguler'
     check (visit_category in ('reguler', 'instansi', 'darurat')),
-  person_count integer not null default 1 check (person_count between 1 and 500),
-  official_letter_number text not null default '',
+  emergency_category text not null default '',
   visitor_name text not null check (char_length(visitor_name) between 1 and 120),
-  company_name text not null check (char_length(company_name) between 1 and 150),
+  company_name text not null default '',
+  position_title text not null default '',
   phone_number text not null default '' check (char_length(phone_number) <= 30),
+  person_count integer not null default 1 check (person_count between 1 and 500),
+  vehicle_type text not null default '',
+  vehicle_plate text not null default '',
+  host_target text not null check (char_length(host_target) between 1 and 150),
   visit_purpose text not null check (char_length(visit_purpose) between 1 and 200),
-  host_target text not null default '',
+  escort_name text not null default '',
+  participant_list text not null default '',
   guaranteed_id_type text not null default 'ktp'
     check (guaranteed_id_type in ('ktp', 'sim', 'paspor', 'kitas', 'idCard', 'kartuPelajar', 'lainnya')),
   guaranteed_id_type_other text not null default '',
-  ktp_guaranteed boolean not null default true,
+  id_verified_visually boolean not null default false,
+  privacy_consent boolean not null default false,
+  is_collective_card boolean not null default false,
+  bypass_card boolean not null default false,
   visitor_card_id text null references public.kartu_visitor(id),
   visitor_card_number text not null default '',
   visitor_card_ids text[] not null default '{}',
   visitor_card_numbers text[] not null default '{}',
+  face_photo_path text null,
+  assignment_letter_photo_path text null,
   check_in_at timestamptz not null default now(),
   check_out_at timestamptz null,
   status text not null default 'dipinjam' check (status in ('dipinjam', 'selesai')),
@@ -83,19 +93,11 @@ create table if not exists public.kunjungan (
   check_in_officer_name text not null,
   check_out_officer_id text null,
   check_out_officer_name text null,
-  vehicle_plate text not null default '',
-  notes text not null default '',
-  ktp_photo_path text null,
-  vehicle_photo_path text null,
-  ktp_returned boolean not null default false,
   card_returned boolean not null default false,
+  check_out_notes text not null default '',
+  notes text not null default '',
   updated_at timestamptz not null default now()
 );
-
--- Prevent duplicate active visit on the same VISITOR card
-create unique index if not exists idx_kunjungan_active_card
-  on public.kunjungan (visitor_card_id)
-  where status = 'dipinjam' and visitor_card_id is not null;
 
 create index if not exists idx_kunjungan_status_checkin
   on public.kunjungan (status, check_in_at desc);
@@ -106,24 +108,30 @@ create index if not exists idx_kunjungan_checkin_desc
 -- 4. Atomic RPC helpers for Check-in & Check-out
 create or replace function public.checkin_visitor_visit(
   p_visit_category text default 'reguler',
-  p_person_count integer default 1,
-  p_official_letter_number text default '',
+  p_emergency_category text default '',
   p_visitor_name text default '',
   p_company_name text default '',
+  p_position_title text default '',
   p_phone_number text default '',
-  p_visit_purpose text default '',
+  p_person_count integer default 1,
+  p_vehicle_type text default '',
+  p_vehicle_plate text default '',
   p_host_target text default '',
+  p_visit_purpose text default '',
+  p_escort_name text default '',
+  p_participant_list text default '',
   p_guaranteed_id_type text default 'ktp',
   p_guaranteed_id_type_other text default '',
-  p_ktp_guaranteed boolean default true,
-  p_visitor_card_id text default null,
+  p_id_verified_visually boolean default false,
+  p_privacy_consent boolean default false,
+  p_is_collective_card boolean default false,
+  p_bypass_card boolean default false,
   p_visitor_card_ids text[] default '{}',
+  p_face_photo_path text default null,
+  p_assignment_letter_photo_path text default null,
   p_check_in_officer_id text default '',
   p_check_in_officer_name text default '',
-  p_vehicle_plate text default '',
-  p_notes text default '',
-  p_ktp_photo_path text default null,
-  p_vehicle_photo_path text default null
+  p_notes text default ''
 )
 returns public.kunjungan
 language plpgsql
@@ -138,10 +146,6 @@ declare
   v_primary_id text := null;
   v_primary_num text := '';
 begin
-  if array_length(v_ids, 1) is null and nullif(trim(coalesce(p_visitor_card_id, '')), '') is not null then
-    v_ids := array[trim(p_visitor_card_id)];
-  end if;
-
   if array_length(v_ids, 1) is null and p_visit_category = 'reguler' then
     raise exception 'Kartu VISITOR wajib dipilih untuk kunjungan reguler';
   end if;
@@ -168,22 +172,26 @@ begin
   end if;
 
   insert into public.kunjungan (
-    visit_category, person_count, official_letter_number,
-    visitor_name, company_name, phone_number, visit_purpose, host_target,
-    guaranteed_id_type, guaranteed_id_type_other, ktp_guaranteed,
+    visit_category, emergency_category, visitor_name, company_name, position_title,
+    phone_number, person_count, vehicle_type, vehicle_plate, host_target,
+    visit_purpose, escort_name, participant_list,
+    guaranteed_id_type, guaranteed_id_type_other, id_verified_visually,
+    privacy_consent, is_collective_card, bypass_card,
     visitor_card_id, visitor_card_number, visitor_card_ids, visitor_card_numbers,
-    status, check_in_officer_id, check_in_officer_name,
-    vehicle_plate, notes, ktp_photo_path, vehicle_photo_path
+    face_photo_path, assignment_letter_photo_path,
+    status, check_in_officer_id, check_in_officer_name, notes
   ) values (
-    coalesce(p_visit_category, 'reguler'), greatest(1, coalesce(p_person_count, 1)),
-    coalesce(p_official_letter_number, ''),
-    p_visitor_name, p_company_name, coalesce(p_phone_number, ''), p_visit_purpose,
-    coalesce(p_host_target, ''), coalesce(p_guaranteed_id_type, 'ktp'),
-    coalesce(p_guaranteed_id_type_other, ''), coalesce(p_ktp_guaranteed, false),
+    coalesce(p_visit_category, 'reguler'), coalesce(p_emergency_category, ''),
+    p_visitor_name, coalesce(p_company_name, ''), coalesce(p_position_title, ''),
+    coalesce(p_phone_number, ''), greatest(1, coalesce(p_person_count, 1)),
+    coalesce(p_vehicle_type, ''), coalesce(p_vehicle_plate, ''), p_host_target,
+    p_visit_purpose, coalesce(p_escort_name, ''), coalesce(p_participant_list, ''),
+    coalesce(p_guaranteed_id_type, 'ktp'), coalesce(p_guaranteed_id_type_other, ''),
+    coalesce(p_id_verified_visually, false), coalesce(p_privacy_consent, false),
+    coalesce(p_is_collective_card, false), coalesce(p_bypass_card, false),
     v_primary_id, v_primary_num, v_ids, v_nums,
-    'dipinjam', p_check_in_officer_id, p_check_in_officer_name,
-    coalesce(p_vehicle_plate, ''), coalesce(p_notes, ''),
-    p_ktp_photo_path, p_vehicle_photo_path
+    p_face_photo_path, p_assignment_letter_photo_path,
+    'dipinjam', p_check_in_officer_id, p_check_in_officer_name, coalesce(p_notes, '')
   ) returning * into v_visit;
 
   if array_length(v_ids, 1) is not null then
@@ -201,7 +209,8 @@ $$;
 create or replace function public.checkout_visitor_visit(
   p_visit_id uuid,
   p_check_out_officer_id text,
-  p_check_out_officer_name text
+  p_check_out_officer_name text,
+  p_check_out_notes text default ''
 )
 returns public.kunjungan
 language plpgsql
@@ -228,8 +237,8 @@ begin
       check_out_at = now(),
       check_out_officer_id = p_check_out_officer_id,
       check_out_officer_name = p_check_out_officer_name,
-      ktp_returned = v_visit.ktp_guaranteed,
-      card_returned = (v_visit.visitor_card_id is not null),
+      card_returned = (v_visit.visitor_card_id is not null or array_length(v_visit.visitor_card_ids, 1) is not null),
+      check_out_notes = coalesce(p_check_out_notes, ''),
       updated_at = now()
   where id = p_visit_id
   returning * into v_visit;
@@ -275,13 +284,13 @@ create policy "authenticated_read_visits"
 create policy "authenticated_write_visits"
   on public.kunjungan for all to authenticated using (true) with check (true);
 
--- 6. Private Storage Bucket for Internal Evidence Photos (Tanda Pengenal, Wajah, Plat, Kendaraan)
+-- 6. Private Storage Bucket for Internal Photos (Live Selfie, Surat Tugas, Plat)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'visit-evidence',
   'visit-evidence',
   false,
-  2097152, -- 2 MB max after compression
+  2097152,
   array['image/jpeg', 'image/png', 'image/webp']
 )
 on conflict (id) do nothing;

@@ -181,13 +181,16 @@ class PdfReportService {
                     : v.activeStatusLabel;
                 final keperluan = [
                   v.visitPurpose,
-                  if (v.hostTarget.isNotEmpty) 'Tujuan: ${v.hostTarget}',
-                  if (v.officialLetterNumber.isNotEmpty)
-                    'Surat: ${v.officialLetterNumber}',
+                  if (v.hostTarget.isNotEmpty) 'PIC/Area: ${v.hostTarget}',
+                  if (v.escortName.isNotEmpty) 'Pendamping: ${v.escortName}',
                 ].join('\n');
                 final pengunjung = [
-                  '${v.visitorName}${v.personCount > 1 ? ' (${v.personCount} org)' : ''}',
-                  v.companyName,
+                  '${v.displayPrimaryTitle}${v.personCount > 1 ? ' (${v.personCount} org)' : ''}',
+                  if (v.visitCategory == VisitCategory.instansi)
+                    'PJ: ${v.visitorName}${v.positionTitle.isNotEmpty ? ' (${v.positionTitle})' : ''}'
+                  else if (v.companyName.isNotEmpty &&
+                      v.visitCategory == VisitCategory.reguler)
+                    v.companyName,
                   if (v.phoneNumber.isNotEmpty) v.phoneNumber,
                 ].join('\n');
                 final petugas = v.checkOutOfficerName != null &&

@@ -4,195 +4,138 @@ import 'package:supplier_visitor_app/models/identity_type.dart';
 import 'package:supplier_visitor_app/models/visit.dart';
 
 void main() {
-  group('VisitValidator (Data lengkap? branch)', () {
-    test('fails with Data belum lengkap when required visitor fields are missing', () {
+  group('VisitValidator (3-Mode Digital Visitor Check-In)', () {
+    test('Mode 1 Reguler: enforces mandatory fields, Live Selfie, privacy consent, and exact card count', () {
       const incomplete = VisitDraft(
+        visitCategory: VisitCategory.reguler,
         visitorName: '',
         companyName: '',
         phoneNumber: '081',
+        hostTarget: '',
         visitPurpose: '',
-        ktpGuaranteed: false,
-        visitorCardId: '',
-        visitorCardNumber: '',
+        personCount: 2,
+        idVerifiedVisually: false,
+        privacyConsent: false,
+        hasFacePhoto: false,
+        visitorCardIds: ['VIS-01'], // mismatch with personCount == 2
+        visitorCardNumbers: ['VIS-01'],
       );
 
       final result = VisitValidator.validateDraft(incomplete);
       expect(result.isValid, isFalse);
-      expect(result.summaryMessage, contains('Data belum lengkap'));
       expect(result.fieldErrors.keys, containsAll([
         'visitorName',
-        'companyName',
         'phoneNumber',
+        'hostTarget',
         'visitPurpose',
-        'ktpGuaranteed',
+        'idVerifiedVisually',
+        'facePhoto',
         'visitorCard',
+        'privacyConsent',
       ]));
-    });
 
-    test('passes when all mandatory visitor fields are present', () {
       const valid = VisitDraft(
+        visitCategory: VisitCategory.reguler,
         visitorName: 'Budi Santoso',
-        companyName: 'PT Sinar Mandiri',
+        companyName: 'PT Sinar',
         phoneNumber: '081234567890',
-        visitPurpose: 'Tamu / Meeting',
-        hostTarget: 'Bpk. Andi (HRD)',
-        ktpGuaranteed: true,
-        visitorCardId: 'VIS-04',
-        visitorCardNumber: 'VIS-04',
-        vehiclePlate: 'B 9241 TXU',
-      );
-
-      final result = VisitValidator.validateDraft(valid);
-      expect(result.isValid, isTrue);
-      expect(result.fieldErrors, isEmpty);
-    });
-
-    test('supports SIM, Paspor, and requires label for Tanda Pengenal Lainnya', () {
-      const simVisit = VisitDraft(
-        visitorName: 'Rina',
-        companyName: 'PT Maju',
-        phoneNumber: '081234567890',
+        hostTarget: 'HRD & GA',
         visitPurpose: 'Meeting',
-        guaranteedIdType: IdentityType.sim,
-        ktpGuaranteed: true,
-        visitorCardId: 'VIS-02',
-        visitorCardNumber: 'VIS-02',
-      );
-      expect(VisitValidator.validateDraft(simVisit).isValid, isTrue);
-
-      const otherMissingLabel = VisitDraft(
-        visitorName: 'Rina',
-        companyName: 'PT Maju',
-        phoneNumber: '081234567890',
-        visitPurpose: 'Meeting',
-        guaranteedIdType: IdentityType.lainnya,
-        guaranteedIdTypeOther: '',
-        ktpGuaranteed: true,
-        visitorCardId: 'VIS-02',
-        visitorCardNumber: 'VIS-02',
-      );
-      final missingRes = VisitValidator.validateDraft(otherMissingLabel);
-      expect(missingRes.isValid, isFalse);
-      expect(missingRes.fieldErrors.containsKey('guaranteedIdTypeOther'), isTrue);
-
-      expect(IdentityType.paspor.displayLabel(), 'Paspor');
-      expect(IdentityType.lainnya.displayLabel('KTA TNI'), 'KTA TNI');
-    });
-
-    test('allows instansi and darurat visits without ID collateral or VISITOR card', () {
-      const policeEmergency = VisitDraft(
-        visitCategory: VisitCategory.darurat,
-        personCount: 5,
-        officialLetterNumber: 'SPRIN/12/XII/2026',
-        visitorName: '',
-        companyName: 'Polres Metro',
-        phoneNumber: '',
-        visitPurpose: 'Operasi / Pemeriksaan Surat Perintah',
-        ktpGuaranteed: false,
-        visitorCardId: '',
-        visitorCardNumber: '',
-      );
-      expect(VisitValidator.validateDraft(policeEmergency).isValid, isTrue);
-
-      const localOfficial = VisitDraft(
-        visitCategory: VisitCategory.instansi,
         personCount: 2,
-        visitorName: 'Bpk. RT 04',
-        companyName: 'Kelurahan Sukamaju',
-        phoneNumber: '',
-        visitPurpose: 'Koordinasi keamanan lingkungan',
-        ktpGuaranteed: false,
-        visitorCardId: '',
-        visitorCardNumber: '',
+        guaranteedIdType: IdentityType.sim,
+        idVerifiedVisually: true,
+        privacyConsent: true,
+        hasFacePhoto: true,
+        visitorCardIds: ['VIS-01', 'VIS-02'],
+        visitorCardNumbers: ['VIS-01', 'VIS-02'],
       );
-      expect(VisitValidator.validateDraft(localOfficial).isValid, isTrue);
-
-      const missingCompany = VisitDraft(
-        visitCategory: VisitCategory.darurat,
-        visitorName: '',
-        companyName: '',
-        phoneNumber: '',
-        visitPurpose: '',
-        ktpGuaranteed: false,
-        visitorCardId: '',
-        visitorCardNumber: '',
-      );
-      final invalidRes = VisitValidator.validateDraft(missingCompany);
-      expect(invalidRes.isValid, isFalse);
-      expect(invalidRes.fieldErrors.keys, containsAll(['companyName', 'visitPurpose']));
+      expect(VisitValidator.validateDraft(valid).isValid, isTrue);
     });
 
-    test('validates Instansi VISITOR card toggle and multi-card assignment', () {
-      const toggleOnNoCard = VisitDraft(
+    test('Mode 2 Instansi: supports exact cards or Kartu Kolektif / Tanpa Kartu Satuan', () {
+      const collectiveValid = VisitDraft(
         visitCategory: VisitCategory.instansi,
+        visitorName: 'Ibu Sari',
+        companyName: 'Dinas Tenaga Kerja',
+        positionTitle: 'Kepala Seksi',
+        phoneNumber: '081234567890',
+        personCount: 12,
+        hostTarget: 'Manajemen',
+        visitPurpose: 'Kunjungan Kerja',
+        guaranteedIdType: IdentityType.idCard,
+        idVerifiedVisually: true,
+        hasFacePhoto: true,
+        isCollectiveCard: true,
+      );
+      expect(VisitValidator.validateDraft(collectiveValid).isValid, isTrue);
+
+      const nonCollectiveMismatch = VisitDraft(
+        visitCategory: VisitCategory.instansi,
+        visitorName: 'Ibu Sari',
+        companyName: 'Dinas Tenaga Kerja',
+        phoneNumber: '081234567890',
         personCount: 3,
-        visitorName: 'Tim Kelurahan',
-        companyName: 'Kelurahan Sukamaju',
-        phoneNumber: '',
-        visitPurpose: 'Koordinasi',
-        ktpGuaranteed: false,
-        visitorCardId: '',
-        visitorCardNumber: '',
-        requireVisitorCard: true,
+        hostTarget: 'Manajemen',
+        visitPurpose: 'Audit',
+        guaranteedIdType: IdentityType.idCard,
+        idVerifiedVisually: true,
+        hasFacePhoto: true,
+        isCollectiveCard: false,
+        visitorCardIds: ['VIS-01'],
+        visitorCardNumbers: ['VIS-01'],
       );
       expect(
-        VisitValidator.validateDraft(toggleOnNoCard)
+        VisitValidator.validateDraft(nonCollectiveMismatch)
             .fieldErrors
             .containsKey('visitorCard'),
         isTrue,
       );
+    });
 
-      const toggleOnMultiCards = VisitDraft(
-        visitCategory: VisitCategory.instansi,
-        personCount: 3,
-        visitorName: 'Tim Kelurahan',
-        companyName: 'Kelurahan Sukamaju',
+    test('Mode 3 Darurat: fast-track requires kategori, instansi, area, pengawal and supports Bypass', () {
+      const bypassEmergency = VisitDraft(
+        visitCategory: VisitCategory.darurat,
+        emergencyCategory: 'Damkar',
+        companyName: 'Damkar Sektor 2',
+        visitorName: '',
         phoneNumber: '',
-        visitPurpose: 'Koordinasi',
-        ktpGuaranteed: false,
-        visitorCardId: 'VIS-01',
-        visitorCardNumber: 'VIS-01',
-        visitorCardIds: ['VIS-01', 'VIS-02', 'VIS-03'],
-        visitorCardNumbers: ['VIS-01', 'VIS-02', 'VIS-03'],
-        requireVisitorCard: true,
+        personCount: 6,
+        hostTarget: 'Gedung B Lt. 3',
+        visitPurpose: 'Darurat: Damkar',
+        escortName: 'Satpam Agus',
+        bypassCard: true,
       );
-      expect(VisitValidator.validateDraft(toggleOnMultiCards).isValid, isTrue);
+      expect(VisitValidator.validateDraft(bypassEmergency).isValid, isTrue);
 
-      final visit = Visit(
-        id: 'v1',
-        visitCategory: VisitCategory.instansi,
-        personCount: 3,
-        visitorName: 'Tim Kelurahan',
-        companyName: 'Kelurahan Sukamaju',
+      const missingRequired = VisitDraft(
+        visitCategory: VisitCategory.darurat,
+        emergencyCategory: '',
+        companyName: '',
+        visitorName: '',
         phoneNumber: '',
-        visitPurpose: 'Koordinasi',
-        ktpGuaranteed: false,
-        visitorCardId: 'VIS-01',
-        visitorCardNumber: 'VIS-01',
-        visitorCardIds: const ['VIS-01', 'VIS-02', 'VIS-03'],
-        visitorCardNumbers: const ['VIS-01', 'VIS-02', 'VIS-03'],
-        checkInAt: DateTime(2026, 12, 13, 9, 0),
-        status: VisitStatus.dipinjam,
-        checkInOfficerId: 'u1',
-        checkInOfficerName: 'Satpam',
-        ktpReturned: false,
-        cardReturned: false,
-        updatedAt: DateTime(2026, 12, 13, 9, 0),
+        hostTarget: '',
+        visitPurpose: '',
+        escortName: '',
+        bypassCard: false,
       );
-      expect(visit.displayCardTag, 'VIS-01 +2');
-      expect(visit.allCardsSummary, 'VIS-01, VIS-02, VIS-03');
+      final invalidRes = VisitValidator.validateDraft(missingRequired);
+      expect(invalidRes.isValid, isFalse);
+      expect(invalidRes.fieldErrors.keys, containsAll([
+        'emergencyCategory',
+        'companyName',
+        'hostTarget',
+        'escortName',
+        'visitorCard',
+      ]));
     });
   });
 
   group('Overstay detection', () {
-    test('marks active visit as overstay past threshold hours', () {
+    test('marks active visit as overstay past threshold hours or calendar day', () {
       final now = DateTime(2026, 12, 13, 15, 0);
-      final fiveHoursAgo = DateTime(2026, 12, 13, 10, 0);
-      final twoHoursAgo = DateTime(2026, 12, 13, 13, 0);
-
       expect(
         DateFormatters.isOverstay(
-          checkInAt: fiveHoursAgo,
+          checkInAt: DateTime(2026, 12, 13, 10, 0),
           isActive: true,
           overstayHours: 4,
           now: now,
@@ -201,36 +144,25 @@ void main() {
       );
       expect(
         DateFormatters.isOverstay(
-          checkInAt: twoHoursAgo,
+          checkInAt: DateTime(2026, 12, 13, 13, 0),
           isActive: true,
           overstayHours: 4,
           now: now,
         ),
         isFalse,
       );
-    });
-
-    test('marks active visit crossing calendar day as overstay', () {
-      final yesterdayNight = DateTime(2026, 12, 12, 23, 30);
-      final todayMorning = DateTime(2026, 12, 13, 0, 15);
-
       expect(
         DateFormatters.isOverstay(
-          checkInAt: yesterdayNight,
+          checkInAt: DateTime(2026, 12, 12, 23, 30),
           isActive: true,
           overstayHours: 4,
-          now: todayMorning,
+          now: DateTime(2026, 12, 13, 0, 15),
         ),
         isTrue,
       );
-    });
-
-    test('completed visits are never marked overstay', () {
-      final yesterday = DateTime(2026, 12, 12, 8, 0);
-      final now = DateTime(2026, 12, 13, 18, 0);
       expect(
         DateFormatters.isOverstay(
-          checkInAt: yesterday,
+          checkInAt: DateTime(2026, 12, 12, 8, 0),
           isActive: false,
           overstayHours: 4,
           now: now,

@@ -20,9 +20,9 @@ enum VisitStatus {
 }
 
 enum VisitCategory {
-  reguler('Reguler', 'Tamu / Vendor / Kurir'),
-  instansi('Instansi / Setempat', 'RT/RW, Kelurahan, Babinsa, Dinas'),
-  darurat('Aparat / Darurat', 'Operasi Polisi, Damkar, Ambulans');
+  reguler('Reguler / Perorangan', 'Tamu umum, vendor, kurir'),
+  instansi('Instansi / Rombongan', 'Dinas, rombongan, instansi resmi'),
+  darurat('Darurat (Fast-Track)', 'Medis, Damkar, Polisi, Kritis, VIP');
 
   const VisitCategory(this.label, this.subtitle);
 
@@ -30,8 +30,6 @@ enum VisitCategory {
   final String subtitle;
 
   String get value => name;
-
-  bool get requiresCardAndId => this == VisitCategory.reguler;
 
   static VisitCategory fromString(String? raw) {
     return switch (raw) {
@@ -42,6 +40,19 @@ enum VisitCategory {
   }
 }
 
+/// Supported emergency categories for Mode 3 (Fast-Track / Emergency).
+class EmergencyCategories {
+  const EmergencyCategories._();
+
+  static const List<String> all = [
+    'Medis',
+    'Damkar',
+    'Aparat Keamanan',
+    'Gangguan Teknis',
+    'VIP Mendadak',
+  ];
+}
+
 class Visit {
   const Visit({
     required this.id,
@@ -49,49 +60,66 @@ class Visit {
     required this.companyName,
     required this.phoneNumber,
     required this.visitPurpose,
-    required this.ktpGuaranteed,
+    required this.hostTarget,
     required this.visitorCardId,
     required this.visitorCardNumber,
     required this.checkInAt,
     required this.status,
     required this.checkInOfficerId,
     required this.checkInOfficerName,
-    required this.ktpReturned,
     required this.cardReturned,
     required this.updatedAt,
-    this.visitorCardIds = const <String>[],
-    this.visitorCardNumbers = const <String>[],
     this.visitCategory = VisitCategory.reguler,
+    this.emergencyCategory = '',
+    this.positionTitle = '',
     this.personCount = 1,
-    this.officialLetterNumber = '',
+    this.vehicleType = '',
+    this.vehiclePlate = '',
+    this.escortName = '',
+    this.participantList = '',
     this.guaranteedIdType = IdentityType.ktp,
     this.guaranteedIdTypeOther = '',
-    this.hostTarget = '',
+    this.idVerifiedVisually = true,
+    this.privacyConsent = true,
+    this.isCollectiveCard = false,
+    this.bypassCard = false,
+    this.visitorCardIds = const <String>[],
+    this.visitorCardNumbers = const <String>[],
+    this.facePhotoPath,
+    this.assignmentLetterPhotoPath,
     this.checkOutAt,
     this.checkOutOfficerId,
     this.checkOutOfficerName,
-    this.vehiclePlate = '',
+    this.checkOutNotes = '',
     this.notes = '',
-    this.ktpPhotoPath,
-    this.vehiclePhotoPath,
   });
 
   final String id;
   final VisitCategory visitCategory;
-  final int personCount;
-  final String officialLetterNumber;
+  final String emergencyCategory;
   final String visitorName;
   final String companyName;
+  final String positionTitle;
   final String phoneNumber;
-  final String visitPurpose;
+  final int personCount;
+  final String vehicleType;
+  final String vehiclePlate;
   final String hostTarget;
+  final String visitPurpose;
+  final String escortName;
+  final String participantList;
   final IdentityType guaranteedIdType;
   final String guaranteedIdTypeOther;
-  final bool ktpGuaranteed;
+  final bool idVerifiedVisually;
+  final bool privacyConsent;
+  final bool isCollectiveCard;
+  final bool bypassCard;
   final String visitorCardId;
   final String visitorCardNumber;
   final List<String> visitorCardIds;
   final List<String> visitorCardNumbers;
+  final String? facePhotoPath;
+  final String? assignmentLetterPhotoPath;
   final DateTime checkInAt;
   final DateTime? checkOutAt;
   final VisitStatus status;
@@ -99,12 +127,9 @@ class Visit {
   final String checkInOfficerName;
   final String? checkOutOfficerId;
   final String? checkOutOfficerName;
-  final String vehiclePlate;
-  final String notes;
-  final String? ktpPhotoPath;
-  final String? vehiclePhotoPath;
-  final bool ktpReturned;
   final bool cardReturned;
+  final String checkOutNotes;
+  final String notes;
   final DateTime updatedAt;
 
   String get guaranteedIdLabel =>
@@ -124,13 +149,12 @@ class Visit {
 
   bool get hasVisitorCard => allCardIds.isNotEmpty;
 
-  /// Compact tag shown in the signature monospace badge across cards & tables.
   String get displayCardTag {
     final numbers = allCardNumbers;
     if (numbers.isEmpty) {
       return switch (visitCategory) {
         VisitCategory.darurat => 'DARURAT',
-        VisitCategory.instansi => 'INSTANSI',
+        VisitCategory.instansi => isCollectiveCard ? 'KOLEKTIF' : 'INSTANSI',
         VisitCategory.reguler => 'TANPA KARTU',
       };
     }
@@ -140,7 +164,11 @@ class Visit {
 
   String get allCardsSummary {
     final numbers = allCardNumbers;
-    if (numbers.isEmpty) return 'Tanpa kartu';
+    if (numbers.isEmpty) {
+      if (visitCategory == VisitCategory.darurat) return 'Bypass Tanpa Kartu';
+      if (isCollectiveCard) return 'Kartu Kolektif / Tanpa Kartu Satuan';
+      return 'Tanpa kartu';
+    }
     return numbers.join(', ');
   }
 
@@ -148,12 +176,44 @@ class Visit {
     if (!isActive) return 'Selesai';
     if (!hasVisitorCard) {
       return visitCategory == VisitCategory.darurat
-          ? 'Di Lokasi (Darurat)'
-          : 'Di Lokasi';
+          ? 'Darurat · Di Area'
+          : 'Kolektif · Di Area';
     }
     return allCardNumbers.length > 1
-        ? '${allCardNumbers.length} Kartu Dipinjam'
-        : 'Dipinjam';
+        ? '${allCardNumbers.length} Kartu Aktif'
+        : 'Aktif';
+  }
+
+  String get displayPrimaryTitle {
+    if (visitCategory == VisitCategory.instansi &&
+        companyName.trim().isNotEmpty) {
+      return companyName;
+    }
+    if (visitCategory == VisitCategory.darurat &&
+        companyName.trim().isNotEmpty) {
+      return '${emergencyCategory.isNotEmpty ? '$emergencyCategory · ' : ''}$companyName';
+    }
+    return visitorName;
+  }
+
+  String get displaySecondarySubtitle {
+    return switch (visitCategory) {
+      VisitCategory.instansi => [
+          'PJ: $visitorName${positionTitle.isNotEmpty ? ' ($positionTitle)' : ''}',
+          if (personCount > 1) '$personCount orang',
+          if (phoneNumber.isNotEmpty) phoneNumber,
+        ].join(' · '),
+      VisitCategory.darurat => [
+          if (visitorName.isNotEmpty) visitorName,
+          '$personCount personel',
+          if (escortName.isNotEmpty) 'Pengawal: $escortName',
+        ].join(' · '),
+      VisitCategory.reguler => [
+          if (companyName.isNotEmpty) companyName,
+          if (personCount > 1) '$personCount orang',
+          if (phoneNumber.isNotEmpty) phoneNumber,
+        ].join(' · '),
+    };
   }
 
   bool get isActive => status == VisitStatus.dipinjam;
@@ -171,11 +231,6 @@ class Visit {
       now: now,
     );
   }
-
-  int get evidenceCount => [
-        ktpPhotoPath,
-        vehiclePhotoPath,
-      ].where((e) => e != null && e.trim().isNotEmpty).length;
 
   factory Visit.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const <String, dynamic>{};
@@ -195,21 +250,33 @@ class Visit {
       id: doc.id,
       visitCategory:
           VisitCategory.fromString(data['visitCategory'] as String?),
-      personCount: (data['personCount'] as num?)?.toInt() ?? 1,
-      officialLetterNumber: (data['officialLetterNumber'] as String?) ?? '',
+      emergencyCategory: (data['emergencyCategory'] as String?) ?? '',
       visitorName: (data['visitorName'] as String?) ?? '',
       companyName: (data['companyName'] as String?) ?? '',
+      positionTitle: (data['positionTitle'] as String?) ?? '',
       phoneNumber: (data['phoneNumber'] as String?) ?? '',
-      visitPurpose: (data['visitPurpose'] as String?) ?? '',
+      personCount: (data['personCount'] as num?)?.toInt() ?? 1,
+      vehicleType: (data['vehicleType'] as String?) ?? '',
+      vehiclePlate: (data['vehiclePlate'] as String?) ?? '',
       hostTarget: (data['hostTarget'] as String?) ?? '',
+      visitPurpose: (data['visitPurpose'] as String?) ?? '',
+      escortName: (data['escortName'] as String?) ?? '',
+      participantList: (data['participantList'] as String?) ?? '',
       guaranteedIdType:
           IdentityType.fromString(data['guaranteedIdType'] as String?),
       guaranteedIdTypeOther: (data['guaranteedIdTypeOther'] as String?) ?? '',
-      ktpGuaranteed: (data['ktpGuaranteed'] as bool?) ?? false,
+      idVerifiedVisually: (data['idVerifiedVisually'] as bool?) ??
+          (data['ktpGuaranteed'] as bool?) ??
+          false,
+      privacyConsent: (data['privacyConsent'] as bool?) ?? true,
+      isCollectiveCard: (data['isCollectiveCard'] as bool?) ?? false,
+      bypassCard: (data['bypassCard'] as bool?) ?? false,
       visitorCardId: primaryId,
       visitorCardNumber: primaryNum,
       visitorCardIds: cardIds,
       visitorCardNumbers: cardNums,
+      facePhotoPath: data['facePhotoPath'] as String?,
+      assignmentLetterPhotoPath: data['assignmentLetterPhotoPath'] as String?,
       checkInAt: _parseDate(data['checkInAt']) ?? DateTime.now(),
       checkOutAt: _parseDate(data['checkOutAt']),
       status: VisitStatus.fromString(data['status'] as String?),
@@ -217,12 +284,9 @@ class Visit {
       checkInOfficerName: (data['checkInOfficerName'] as String?) ?? '',
       checkOutOfficerId: data['checkOutOfficerId'] as String?,
       checkOutOfficerName: data['checkOutOfficerName'] as String?,
-      vehiclePlate: (data['vehiclePlate'] as String?) ?? '',
-      notes: (data['notes'] as String?) ?? '',
-      ktpPhotoPath: data['ktpPhotoPath'] as String?,
-      vehiclePhotoPath: data['vehiclePhotoPath'] as String?,
-      ktpReturned: (data['ktpReturned'] as bool?) ?? false,
       cardReturned: (data['cardReturned'] as bool?) ?? false,
+      checkOutNotes: (data['checkOutNotes'] as String?) ?? '',
+      notes: (data['notes'] as String?) ?? '',
       updatedAt: _parseDate(data['updatedAt']) ?? DateTime.now(),
     );
   }
@@ -244,23 +308,32 @@ class Visit {
       id: row['id'].toString(),
       visitCategory:
           VisitCategory.fromString(row['visit_category'] as String?),
-      personCount: (row['person_count'] as num?)?.toInt() ?? 1,
-      officialLetterNumber:
-          (row['official_letter_number'] as String?) ?? '',
+      emergencyCategory: (row['emergency_category'] as String?) ?? '',
       visitorName: (row['visitor_name'] as String?) ?? '',
       companyName: (row['company_name'] as String?) ?? '',
+      positionTitle: (row['position_title'] as String?) ?? '',
       phoneNumber: (row['phone_number'] as String?) ?? '',
-      visitPurpose: (row['visit_purpose'] as String?) ?? '',
+      personCount: (row['person_count'] as num?)?.toInt() ?? 1,
+      vehicleType: (row['vehicle_type'] as String?) ?? '',
+      vehiclePlate: (row['vehicle_plate'] as String?) ?? '',
       hostTarget: (row['host_target'] as String?) ?? '',
+      visitPurpose: (row['visit_purpose'] as String?) ?? '',
+      escortName: (row['escort_name'] as String?) ?? '',
+      participantList: (row['participant_list'] as String?) ?? '',
       guaranteedIdType:
           IdentityType.fromString(row['guaranteed_id_type'] as String?),
       guaranteedIdTypeOther:
           (row['guaranteed_id_type_other'] as String?) ?? '',
-      ktpGuaranteed: (row['ktp_guaranteed'] as bool?) ?? false,
+      idVerifiedVisually: (row['id_verified_visually'] as bool?) ?? false,
+      privacyConsent: (row['privacy_consent'] as bool?) ?? true,
+      isCollectiveCard: (row['is_collective_card'] as bool?) ?? false,
+      bypassCard: (row['bypass_card'] as bool?) ?? false,
       visitorCardId: primaryId,
       visitorCardNumber: primaryNum,
       visitorCardIds: cardIds,
       visitorCardNumbers: cardNums,
+      facePhotoPath: row['face_photo_path'] as String?,
+      assignmentLetterPhotoPath: row['assignment_letter_photo_path'] as String?,
       checkInAt: _parseDate(row['check_in_at']) ?? DateTime.now(),
       checkOutAt: _parseDate(row['check_out_at']),
       status: VisitStatus.fromString(row['status'] as String?),
@@ -268,12 +341,9 @@ class Visit {
       checkInOfficerName: (row['check_in_officer_name'] as String?) ?? '',
       checkOutOfficerId: row['check_out_officer_id'] as String?,
       checkOutOfficerName: row['check_out_officer_name'] as String?,
-      vehiclePlate: (row['vehicle_plate'] as String?) ?? '',
-      notes: (row['notes'] as String?) ?? '',
-      ktpPhotoPath: row['ktp_photo_path'] as String?,
-      vehiclePhotoPath: row['vehicle_photo_path'] as String?,
-      ktpReturned: (row['ktp_returned'] as bool?) ?? false,
       cardReturned: (row['card_returned'] as bool?) ?? false,
+      checkOutNotes: (row['check_out_notes'] as String?) ?? '',
+      notes: (row['notes'] as String?) ?? '',
       updatedAt: _parseDate(row['updated_at']) ?? DateTime.now(),
     );
   }
@@ -283,20 +353,30 @@ class Visit {
     final nums = allCardNumbers;
     return {
       'visitCategory': visitCategory.value,
-      'personCount': personCount,
-      'officialLetterNumber': officialLetterNumber,
+      'emergencyCategory': emergencyCategory,
       'visitorName': visitorName,
       'companyName': companyName,
+      'positionTitle': positionTitle,
       'phoneNumber': phoneNumber,
-      'visitPurpose': visitPurpose,
+      'personCount': personCount,
+      'vehicleType': vehicleType,
+      'vehiclePlate': vehiclePlate,
       'hostTarget': hostTarget,
+      'visitPurpose': visitPurpose,
+      'escortName': escortName,
+      'participantList': participantList,
       'guaranteedIdType': guaranteedIdType.value,
       'guaranteedIdTypeOther': guaranteedIdTypeOther,
-      'ktpGuaranteed': ktpGuaranteed,
+      'idVerifiedVisually': idVerifiedVisually,
+      'privacyConsent': privacyConsent,
+      'isCollectiveCard': isCollectiveCard,
+      'bypassCard': bypassCard,
       'visitorCardId': ids.isEmpty ? '' : ids.first,
       'visitorCardNumber': nums.isEmpty ? '' : nums.first,
       'visitorCardIds': ids,
       'visitorCardNumbers': nums,
+      'facePhotoPath': facePhotoPath,
+      'assignmentLetterPhotoPath': assignmentLetterPhotoPath,
       'checkInAt': Timestamp.fromDate(checkInAt),
       'checkOutAt': checkOutAt != null ? Timestamp.fromDate(checkOutAt!) : null,
       'status': status.value,
@@ -304,12 +384,9 @@ class Visit {
       'checkInOfficerName': checkInOfficerName,
       'checkOutOfficerId': checkOutOfficerId,
       'checkOutOfficerName': checkOutOfficerName,
-      'vehiclePlate': vehiclePlate,
-      'notes': notes,
-      'ktpPhotoPath': ktpPhotoPath,
-      'vehiclePhotoPath': vehiclePhotoPath,
-      'ktpReturned': ktpReturned,
       'cardReturned': cardReturned,
+      'checkOutNotes': checkOutNotes,
+      'notes': notes,
       'updatedAt': Timestamp.fromDate(updatedAt),
     };
   }
@@ -323,53 +400,67 @@ class Visit {
   }
 }
 
-/// Input payload for Check-in (Tambah Kunjungan).
+/// Input payload for all 3 Check-In modes.
 class VisitDraft {
   const VisitDraft({
+    required this.visitCategory,
     required this.visitorName,
     required this.companyName,
     required this.phoneNumber,
+    required this.hostTarget,
     required this.visitPurpose,
-    required this.ktpGuaranteed,
-    required this.visitorCardId,
-    required this.visitorCardNumber,
-    this.visitorCardIds = const <String>[],
-    this.visitorCardNumbers = const <String>[],
-    this.requireVisitorCard = false,
-    this.visitCategory = VisitCategory.reguler,
+    this.emergencyCategory = '',
+    this.positionTitle = '',
     this.personCount = 1,
-    this.officialLetterNumber = '',
+    this.vehicleType = '',
+    this.vehiclePlate = '',
+    this.escortName = '',
+    this.participantList = '',
     this.guaranteedIdType = IdentityType.ktp,
     this.guaranteedIdTypeOther = '',
-    this.hostTarget = '',
-    this.vehiclePlate = '',
+    this.idVerifiedVisually = false,
+    this.privacyConsent = false,
+    this.isCollectiveCard = false,
+    this.bypassCard = false,
+    this.visitorCardId = '',
+    this.visitorCardNumber = '',
+    this.visitorCardIds = const <String>[],
+    this.visitorCardNumbers = const <String>[],
+    this.facePhotoPath,
+    this.assignmentLetterPhotoPath,
+    this.hasFacePhoto = false,
     this.notes = '',
-    this.ktpPhotoPath,
-    this.vehiclePhotoPath,
   });
 
   final VisitCategory visitCategory;
-  final int personCount;
-  final String officialLetterNumber;
+  final String emergencyCategory;
   final String visitorName;
   final String companyName;
+  final String positionTitle;
   final String phoneNumber;
-  final String visitPurpose;
+  final int personCount;
+  final String vehicleType;
+  final String vehiclePlate;
   final String hostTarget;
+  final String visitPurpose;
+  final String escortName;
+  final String participantList;
   final IdentityType guaranteedIdType;
   final String guaranteedIdTypeOther;
-  final bool ktpGuaranteed;
+  final bool idVerifiedVisually;
+  final bool privacyConsent;
+  final bool isCollectiveCard;
+  final bool bypassCard;
   final String visitorCardId;
   final String visitorCardNumber;
   final List<String> visitorCardIds;
   final List<String> visitorCardNumbers;
+  final String? facePhotoPath;
+  final String? assignmentLetterPhotoPath;
 
-  /// True when the Instansi visitor-card toggle is switched ON.
-  final bool requireVisitorCard;
-  final String vehiclePlate;
+  /// Used during pre-upload validation when live selfie bytes are ready.
+  final bool hasFacePhoto;
   final String notes;
-  final String? ktpPhotoPath;
-  final String? vehiclePhotoPath;
 
   List<String> get effectiveCardIds {
     if (visitorCardIds.isNotEmpty) return visitorCardIds;
@@ -396,70 +487,111 @@ class VisitValidationResult {
   final String? summaryMessage;
 }
 
-/// Validates Check-in drafts with category-aware rules:
-/// - `reguler`: strict ASI check (nama, instansi, HP, keperluan, jaminan ID, kartu VISITOR).
-/// - `instansi`: optional VISITOR card toggle; when ON, allows selecting 1..personCount cards.
-/// - `darurat`: rapid security log without card or ID collateral.
+/// Validates Check-In drafts according to the 3 Visitor Management System modes:
+/// - Mode 1 (`reguler`): nama, jumlah_orang, no_hp, tujuan_pic, keperluan, jenis_identitas (visual),
+///   foto_wajah (live selfie), kartu_visitor (exact match == jumlah_orang), persetujuan_privasi.
+/// - Mode 2 (`instansi`): nama_instansi, nama_penanggung_jawab, no_hp, jumlah_orang, tujuan_pic,
+///   keperluan, jenis_identitas (visual), foto_wajah (ketua), kartu_visitor (== jumlah_orang OR collective).
+/// - Mode 3 (`darurat`): kategori_darurat, instansi_darurat, jumlah_personel, area_tujuan,
+///   pic_pengawal, kartu_visitor (optional if bypassCard == true).
 class VisitValidator {
   const VisitValidator._();
 
   static VisitValidationResult validateDraft(VisitDraft draft) {
     final errors = <String, String>{};
-    final isRegular = draft.visitCategory == VisitCategory.reguler;
     final selectedIds = draft.effectiveCardIds;
-
-    if (isRegular && draft.visitorName.trim().isEmpty) {
-      errors['visitorName'] = 'Nama pengunjung wajib diisi';
-    }
-    if (draft.companyName.trim().isEmpty) {
-      errors['companyName'] = isRegular
-          ? 'Instansi / perusahaan wajib diisi'
-          : 'Nama instansi / kesatuan wajib diisi';
-    }
-
-    final digits = draft.phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
-    if (isRegular && digits.length < 8) {
-      errors['phoneNumber'] = 'Nomor HP minimal 8 digit';
-    } else if (!isRegular &&
-        draft.phoneNumber.trim().isNotEmpty &&
-        digits.length < 6) {
-      errors['phoneNumber'] = 'Nomor kontak minimal 6 digit jika diisi';
-    }
-
-    if (draft.visitPurpose.trim().isEmpty) {
-      errors['visitPurpose'] = draft.visitCategory == VisitCategory.darurat
-          ? 'Keterangan kejadian / operasi wajib diisi'
-          : 'Keperluan kunjungan wajib diisi';
-    }
+    final hasFace = draft.hasFacePhoto ||
+        (draft.facePhotoPath != null && draft.facePhotoPath!.trim().isNotEmpty);
 
     if (draft.personCount < 1 || draft.personCount > 500) {
-      errors['personCount'] = 'Jumlah orang harus antara 1 sampai 500';
+      errors['personCount'] = 'Jumlah orang minimal 1 dan maksimal 500';
     }
 
-    if (draft.ktpGuaranteed &&
-        draft.guaranteedIdType == IdentityType.lainnya &&
-        draft.guaranteedIdTypeOther.trim().isEmpty) {
-      errors['guaranteedIdTypeOther'] = 'Sebutkan jenis tanda pengenal lainnya';
-    }
+    switch (draft.visitCategory) {
+      case VisitCategory.reguler:
+        if (draft.visitorName.trim().isEmpty) {
+          errors['visitorName'] = 'Nama pengunjung wajib diisi';
+        }
+        final digits = draft.phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
+        if (digits.length < 8) {
+          errors['phoneNumber'] = 'Nomor HP wajib diisi (min. 8 digit)';
+        }
+        if (draft.hostTarget.trim().isEmpty) {
+          errors['hostTarget'] = 'Tujuan / PIC yang dituju wajib diisi';
+        }
+        if (draft.visitPurpose.trim().isEmpty) {
+          errors['visitPurpose'] = 'Keperluan kunjungan wajib diisi';
+        }
+        if (draft.guaranteedIdType == IdentityType.lainnya &&
+            draft.guaranteedIdTypeOther.trim().isEmpty) {
+          errors['guaranteedIdTypeOther'] = 'Sebutkan jenis identitas lainnya';
+        }
+        if (!draft.idVerifiedVisually) {
+          errors['idVerifiedVisually'] =
+              'Verifikasi visual identitas wajib dikonfirmasi (tanpa upload KTP sesuai UU PDP)';
+        }
+        if (!hasFace) {
+          errors['facePhoto'] = 'Foto wajah (Live Selfie) wajib diambil';
+        }
+        if (selectedIds.length != draft.personCount) {
+          errors['visitorCard'] =
+              'Jumlah kartu VISITOR (${selectedIds.length}) harus sama persis dengan jumlah orang (${draft.personCount})';
+        }
+        if (!draft.privacyConsent) {
+          errors['privacyConsent'] =
+              'Persetujuan privasi penggunaan data keamanan wajib dicentang';
+        }
 
-    if (isRegular) {
-      if (draft.guaranteedIdType == IdentityType.lainnya &&
-          draft.guaranteedIdTypeOther.trim().isEmpty) {
-        errors['guaranteedIdTypeOther'] = 'Sebutkan jenis tanda pengenal lainnya';
-      }
-      if (!draft.ktpGuaranteed) {
-        final label = draft.guaranteedIdType
-            .displayLabel(draft.guaranteedIdTypeOther);
-        errors['ktpGuaranteed'] =
-            'Jaminan $label pengunjung harus diterima terlebih dahulu';
-      }
-      if (selectedIds.isEmpty) {
-        errors['visitorCard'] =
-            'Pilih atau scan nomor kartu VISITOR yang tersedia';
-      }
-    } else if (draft.requireVisitorCard && selectedIds.isEmpty) {
-      errors['visitorCard'] =
-          'Pilih minimal 1 kartu VISITOR atau matikan toggle kartu';
+      case VisitCategory.instansi:
+        if (draft.companyName.trim().isEmpty) {
+          errors['companyName'] = 'Nama instansi / dinas wajib diisi';
+        }
+        if (draft.visitorName.trim().isEmpty) {
+          errors['visitorName'] = 'Nama penanggung jawab wajib diisi';
+        }
+        final digits = draft.phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
+        if (digits.length < 8) {
+          errors['phoneNumber'] = 'Nomor HP penanggung jawab wajib diisi';
+        }
+        if (draft.hostTarget.trim().isEmpty) {
+          errors['hostTarget'] = 'Tujuan / PIC yang dituju wajib diisi';
+        }
+        if (draft.visitPurpose.trim().isEmpty) {
+          errors['visitPurpose'] = 'Keperluan kunjungan wajib diisi';
+        }
+        if (draft.guaranteedIdType == IdentityType.lainnya &&
+            draft.guaranteedIdTypeOther.trim().isEmpty) {
+          errors['guaranteedIdTypeOther'] = 'Sebutkan jenis identitas lainnya';
+        }
+        if (!draft.idVerifiedVisually) {
+          errors['idVerifiedVisually'] =
+              'Verifikasi visual identitas ketua rombongan wajib dikonfirmasi';
+        }
+        if (!hasFace) {
+          errors['facePhoto'] = 'Foto wajah ketua rombongan wajib diambil';
+        }
+        if (!draft.isCollectiveCard && selectedIds.length != draft.personCount) {
+          errors['visitorCard'] =
+              'Pilih ${draft.personCount} kartu sesuai jumlah orang, atau aktifkan Kartu Kolektif / Tanpa Kartu Satuan';
+        }
+
+      case VisitCategory.darurat:
+        if (draft.emergencyCategory.trim().isEmpty) {
+          errors['emergencyCategory'] = 'Pilih kategori darurat';
+        }
+        if (draft.companyName.trim().isEmpty) {
+          errors['companyName'] = 'Nama instansi / kesatuan darurat wajib diisi';
+        }
+        if (draft.hostTarget.trim().isEmpty) {
+          errors['hostTarget'] = 'Area tujuan wajib diisi';
+        }
+        if (draft.escortName.trim().isEmpty) {
+          errors['escortName'] = 'Nama satpam / staf pengawal wajib diisi';
+        }
+        if (!draft.bypassCard && selectedIds.isEmpty) {
+          errors['visitorCard'] =
+              'Pilih kartu darurat atau aktifkan Bypass Tanpa Kartu';
+        }
     }
 
     if (selectedIds.length > 50) {

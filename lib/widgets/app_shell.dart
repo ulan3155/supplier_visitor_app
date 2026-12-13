@@ -6,6 +6,7 @@ import '../core/di/app_services.dart';
 import '../core/theme/app_theme.dart';
 import '../features/cards/visitor_cards_screen.dart';
 import '../features/checkin/checkin_screen.dart';
+import '../features/checkout/checkout_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/history/history_screen.dart';
 import '../features/reports/report_screen.dart';
@@ -64,8 +65,13 @@ class _AppShellState extends State<AppShell> {
         ),
         const _NavItem(
           id: 'checkin',
-          label: 'Check-in',
-          icon: LucideIcons.plusCircle,
+          label: 'Check-In',
+          icon: LucideIcons.logIn,
+        ),
+        const _NavItem(
+          id: 'checkout',
+          label: 'Check-Out',
+          icon: LucideIcons.logOut,
         ),
         const _NavItem(
           id: 'visitors',
@@ -170,6 +176,12 @@ class _AppShellState extends State<AppShell> {
                       ],
                     ),
                     actions: [
+                      IconButton(
+                        onPressed: () =>
+                            setState(() => _selectedId = 'reports'),
+                        icon: const Icon(LucideIcons.fileText, size: 18),
+                        tooltip: 'Laporan PDF',
+                      ),
                       IconButton(
                         onPressed: () =>
                             setState(() => _selectedId = 'cards'),
@@ -332,7 +344,9 @@ class _AppShellState extends State<AppShell> {
                                 ),
                               ),
                             ),
-                            if (item.id == 'dashboard' && activeCount > 0)
+                            if ((item.id == 'dashboard' ||
+                                    item.id == 'checkout') &&
+                                activeCount > 0)
                               Text(
                                 '$activeCount',
                                 style: AppTheme.mono(
@@ -450,6 +464,12 @@ class _AppShellState extends State<AppShell> {
           cards: cards,
           recentVisits: visits,
           onSaved: () => setState(() => _selectedId = 'dashboard'),
+        ),
+      'checkout' => CheckOutScreen(
+          services: widget.services,
+          currentUser: widget.currentUser,
+          visits: visits,
+          settings: settings,
         ),
       'visitors' => VisitorsScreen(
           services: widget.services,

@@ -9,7 +9,7 @@ import '../models/visit.dart';
 import '../models/visitor_card.dart';
 
 abstract class VisitRepository {
-  /// Lightweight real-time stream limited to the most recent visits for Dashboard.
+  /// Lightweight real-time stream limited to the most recent visits.
   Stream<List<Visit>> watchVisits({int limit = 50});
 
   /// Cursor-based lazy pagination for History infinite scroll.
@@ -24,18 +24,18 @@ abstract class VisitRepository {
     required DateTime end,
   });
 
-  /// Registers a check-in visit. If a VISITOR card is selected, locks it atomically.
-  /// For `instansi` or `darurat`, card and ID collateral may be omitted.
+  /// Registers a check-in visit across Reguler, Instansi, or Darurat mode.
   Future<Visit> checkIn({
     required VisitDraft draft,
     required AppUser officer,
     String? forcedVisitId,
   });
 
-  /// Atomically marks an active visit as completed (`selesai`) and frees any assigned card.
+  /// Atomically marks an active visit as completed (`selesai`) and frees any assigned cards.
   Future<void> checkOut({
     required Visit visit,
     required AppUser officer,
+    String checkOutNotes = '',
   });
 
   /// Finds the currently active (`dipinjam`) visit associated with a QR / card code.
@@ -53,7 +53,7 @@ abstract class VisitRepository {
     required String notes,
   });
 
-  /// Admin-only deletion (also frees the VISITOR card if visit was still active).
+  /// Admin-only deletion (also frees all assigned VISITOR cards if still active).
   Future<void> deleteVisitByAdmin(Visit visit);
 }
 
@@ -135,31 +135,47 @@ class FirestoreVisitRepository implements VisitRepository {
     final hasCards = requestedCardIds.isNotEmpty;
     final resolvedName = draft.visitorName.trim().isNotEmpty
         ? draft.visitorName.trim()
-        : (draft.visitCategory == VisitCategory.darurat
-            ? 'Tim ${draft.companyName.trim()}'
-            : 'Perwakilan ${draft.companyName.trim()}');
+        : 'Tim ${draft.companyName.trim()}';
+    final resolvedPurpose = draft.visitPurpose.trim().isNotEmpty
+        ? draft.visitPurpose.trim()
+        : (draft.emergencyCategory.trim().isNotEmpty
+            ? 'Darurat: ${draft.emergencyCategory.trim()}'
+            : 'Kunjungan');
 
-    if (!hasCards) {
-      final now = DateTime.now();
-      final visit = Visit(
+    Visit buildVisit({
+      required DateTime now,
+      required List<String> cardIds,
+      required List<String> cardNumbers,
+    }) {
+      return Visit(
         id: visitRef.id,
         visitCategory: draft.visitCategory,
-        personCount: draft.personCount.clamp(1, 500),
-        officialLetterNumber: draft.officialLetterNumber.trim(),
+        emergencyCategory: draft.emergencyCategory.trim(),
         visitorName: resolvedName,
         companyName: draft.companyName.trim(),
+        positionTitle: draft.positionTitle.trim(),
         phoneNumber: draft.phoneNumber.trim(),
-        visitPurpose: draft.visitPurpose.trim(),
+        personCount: draft.personCount.clamp(1, 500),
+        vehicleType: draft.vehicleType.trim(),
+        vehiclePlate: draft.vehiclePlate.trim().toUpperCase(),
         hostTarget: draft.hostTarget.trim(),
+        visitPurpose: resolvedPurpose,
+        escortName: draft.escortName.trim(),
+        participantList: draft.participantList.trim(),
         guaranteedIdType: draft.guaranteedIdType,
         guaranteedIdTypeOther: draft.guaranteedIdType == IdentityType.lainnya
             ? draft.guaranteedIdTypeOther.trim()
             : '',
-        ktpGuaranteed: draft.ktpGuaranteed,
-        visitorCardId: '',
-        visitorCardNumber: '',
-        visitorCardIds: const <String>[],
-        visitorCardNumbers: const <String>[],
+        idVerifiedVisually: draft.idVerifiedVisually,
+        privacyConsent: draft.privacyConsent,
+        isCollectiveCard: draft.isCollectiveCard,
+        bypassCard: draft.bypassCard,
+        visitorCardId: cardIds.isEmpty ? '' : cardIds.first,
+        visitorCardNumber: cardNumbers.isEmpty ? '' : cardNumbers.first,
+        visitorCardIds: cardIds,
+        visitorCardNumbers: cardNumbers,
+        facePhotoPath: draft.facePhotoPath,
+        assignmentLetterPhotoPath: draft.assignmentLetterPhotoPath,
         checkInAt: now,
         checkOutAt: null,
         status: VisitStatus.dipinjam,
@@ -167,13 +183,18 @@ class FirestoreVisitRepository implements VisitRepository {
         checkInOfficerName: officer.name,
         checkOutOfficerId: null,
         checkOutOfficerName: null,
-        vehiclePlate: draft.vehiclePlate.trim().toUpperCase(),
-        notes: draft.notes.trim(),
-        ktpPhotoPath: draft.ktpPhotoPath,
-        vehiclePhotoPath: draft.vehiclePhotoPath,
-        ktpReturned: false,
         cardReturned: false,
+        checkOutNotes: '',
+        notes: draft.notes.trim(),
         updatedAt: now,
+      );
+    }
+
+    if (!hasCards) {
+      final visit = buildVisit(
+        now: DateTime.now(),
+        cardIds: const <String>[],
+        cardNumbers: const <String>[],
       );
       await visitRef.set(visit.toFirestore());
       return visit;
@@ -201,45 +222,10 @@ class FirestoreVisitRepository implements VisitRepository {
       final now = DateTime.now();
       final cardIds = lockedCards.map((c) => c.id).toList();
       final cardNumbers = lockedCards.map((c) => c.cardNumber).toList();
-      final effectivePersonCount =
-          (draft.personCount < lockedCards.length
-                  ? lockedCards.length
-                  : draft.personCount)
-              .clamp(1, 500);
-
-      final visit = Visit(
-        id: visitRef.id,
-        visitCategory: draft.visitCategory,
-        personCount: effectivePersonCount,
-        officialLetterNumber: draft.officialLetterNumber.trim(),
-        visitorName: resolvedName,
-        companyName: draft.companyName.trim(),
-        phoneNumber: draft.phoneNumber.trim(),
-        visitPurpose: draft.visitPurpose.trim(),
-        hostTarget: draft.hostTarget.trim(),
-        guaranteedIdType: draft.guaranteedIdType,
-        guaranteedIdTypeOther: draft.guaranteedIdType == IdentityType.lainnya
-            ? draft.guaranteedIdTypeOther.trim()
-            : '',
-        ktpGuaranteed: draft.ktpGuaranteed,
-        visitorCardId: cardIds.first,
-        visitorCardNumber: cardNumbers.first,
-        visitorCardIds: cardIds,
-        visitorCardNumbers: cardNumbers,
-        checkInAt: now,
-        checkOutAt: null,
-        status: VisitStatus.dipinjam,
-        checkInOfficerId: officer.uid,
-        checkInOfficerName: officer.name,
-        checkOutOfficerId: null,
-        checkOutOfficerName: null,
-        vehiclePlate: draft.vehiclePlate.trim().toUpperCase(),
-        notes: draft.notes.trim(),
-        ktpPhotoPath: draft.ktpPhotoPath,
-        vehiclePhotoPath: draft.vehiclePhotoPath,
-        ktpReturned: false,
-        cardReturned: false,
-        updatedAt: now,
+      final visit = buildVisit(
+        now: now,
+        cardIds: cardIds,
+        cardNumbers: cardNumbers,
       );
 
       tx.set(visitRef, visit.toFirestore());
@@ -259,6 +245,7 @@ class FirestoreVisitRepository implements VisitRepository {
   Future<void> checkOut({
     required Visit visit,
     required AppUser officer,
+    String checkOutNotes = '',
   }) async {
     final visitRef = _visitsRef.doc(visit.id);
     final cardIds = visit.allCardIds;
@@ -286,8 +273,8 @@ class FirestoreVisitRepository implements VisitRepository {
         'checkOutAt': Timestamp.fromDate(now),
         'checkOutOfficerId': officer.uid,
         'checkOutOfficerName': officer.name,
-        'ktpReturned': current.ktpGuaranteed,
         'cardReturned': current.hasVisitorCard,
+        'checkOutNotes': checkOutNotes.trim(),
         'updatedAt': Timestamp.fromDate(now),
       });
 
@@ -306,7 +293,6 @@ class FirestoreVisitRepository implements VisitRepository {
     final normalized = QrPayload.parseCardNumber(rawCode);
     if (normalized == null) return null;
 
-    // Fast path: check activeVisitId directly on the card document first.
     final cardDoc = await _cardsRef.doc(normalized).get();
     if (cardDoc.exists) {
       final card = VisitorCard.fromFirestore(cardDoc);
@@ -319,7 +305,6 @@ class FirestoreVisitRepository implements VisitRepository {
       }
     }
 
-    // Fallback query by cardNumber + status.
     final snap = await _visitsRef
         .where('visitorCardNumber', isEqualTo: normalized)
         .where('status', isEqualTo: VisitStatus.dipinjam.value)
@@ -452,37 +437,42 @@ class SupabaseVisitRepository implements VisitRepository {
 
     final resolvedName = draft.visitorName.trim().isNotEmpty
         ? draft.visitorName.trim()
-        : (draft.visitCategory == VisitCategory.darurat
-            ? 'Tim ${draft.companyName.trim()}'
-            : 'Perwakilan ${draft.companyName.trim()}');
+        : 'Tim ${draft.companyName.trim()}';
+    final resolvedPurpose = draft.visitPurpose.trim().isNotEmpty
+        ? draft.visitPurpose.trim()
+        : 'Darurat: ${draft.emergencyCategory.trim()}';
 
     final res = await _client.rpc(
       'checkin_visitor_visit',
       params: {
         'p_visit_category': draft.visitCategory.value,
-        'p_person_count': draft.personCount.clamp(1, 500),
-        'p_official_letter_number': draft.officialLetterNumber.trim(),
+        'p_emergency_category': draft.emergencyCategory.trim(),
         'p_visitor_name': resolvedName,
         'p_company_name': draft.companyName.trim(),
+        'p_position_title': draft.positionTitle.trim(),
         'p_phone_number': draft.phoneNumber.trim(),
-        'p_visit_purpose': draft.visitPurpose.trim(),
+        'p_person_count': draft.personCount.clamp(1, 500),
+        'p_vehicle_type': draft.vehicleType.trim(),
+        'p_vehicle_plate': draft.vehiclePlate.trim().toUpperCase(),
         'p_host_target': draft.hostTarget.trim(),
+        'p_visit_purpose': resolvedPurpose,
+        'p_escort_name': draft.escortName.trim(),
+        'p_participant_list': draft.participantList.trim(),
         'p_guaranteed_id_type': draft.guaranteedIdType.value,
         'p_guaranteed_id_type_other':
             draft.guaranteedIdType == IdentityType.lainnya
                 ? draft.guaranteedIdTypeOther.trim()
                 : '',
-        'p_ktp_guaranteed': draft.ktpGuaranteed,
-        'p_visitor_card_id': draft.effectiveCardIds.isEmpty
-            ? null
-            : draft.effectiveCardIds.first,
+        'p_id_verified_visually': draft.idVerifiedVisually,
+        'p_privacy_consent': draft.privacyConsent,
+        'p_is_collective_card': draft.isCollectiveCard,
+        'p_bypass_card': draft.bypassCard,
         'p_visitor_card_ids': draft.effectiveCardIds,
+        'p_face_photo_path': draft.facePhotoPath,
+        'p_assignment_letter_photo_path': draft.assignmentLetterPhotoPath,
         'p_check_in_officer_id': officer.uid,
         'p_check_in_officer_name': officer.name,
-        'p_vehicle_plate': draft.vehiclePlate.trim().toUpperCase(),
         'p_notes': draft.notes.trim(),
-        'p_ktp_photo_path': draft.ktpPhotoPath,
-        'p_vehicle_photo_path': draft.vehiclePhotoPath,
       },
     );
     return Visit.fromSupabase(Map<String, dynamic>.from(res as Map));
@@ -492,6 +482,7 @@ class SupabaseVisitRepository implements VisitRepository {
   Future<void> checkOut({
     required Visit visit,
     required AppUser officer,
+    String checkOutNotes = '',
   }) async {
     await _client.rpc(
       'checkout_visitor_visit',
@@ -499,6 +490,7 @@ class SupabaseVisitRepository implements VisitRepository {
         'p_visit_id': visit.id,
         'p_check_out_officer_id': officer.uid,
         'p_check_out_officer_name': officer.name,
+        'p_check_out_notes': checkOutNotes.trim(),
       },
     );
   }
@@ -510,7 +502,7 @@ class SupabaseVisitRepository implements VisitRepository {
     final res = await _client
         .from('kunjungan')
         .select()
-        .eq('visitor_card_number', normalized)
+        .contains('visitor_card_numbers', [normalized])
         .eq('status', 'dipinjam')
         .maybeSingle();
     if (res == null) return null;

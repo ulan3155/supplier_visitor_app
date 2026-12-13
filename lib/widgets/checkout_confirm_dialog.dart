@@ -6,9 +6,19 @@ import '../core/utils/date_formatters.dart';
 import '../models/visit.dart';
 import 'visitor_card_badge.dart';
 
-/// Check-out Confirmation Dialog:
-/// Adapts dynamically to Regular (card + ID return), Instansi (optional card/ID),
-/// and Aparat/Darurat (simple departure confirmation without card/ID collateral).
+class CheckOutDialogResult {
+  const CheckOutDialogResult({
+    required this.confirmed,
+    this.notes = '',
+  });
+
+  final bool confirmed;
+  final String notes;
+}
+
+/// Check-Out Confirmation Dialog:
+/// Verifies physical return of all assigned VISITOR cards (multi-card aware),
+/// records departure notes, and respects UU PDP (no physical ID retention).
 class CheckOutConfirmDialog extends StatefulWidget {
   const CheckOutConfirmDialog({
     super.key,
@@ -21,13 +31,13 @@ class CheckOutConfirmDialog extends StatefulWidget {
   final int overstayHours;
   final bool fromQrScan;
 
-  static Future<bool> show(
+  static Future<CheckOutDialogResult> show(
     BuildContext context, {
     required Visit visit,
     required int overstayHours,
     bool fromQrScan = false,
   }) async {
-    final result = await showDialog<bool>(
+    final result = await showDialog<CheckOutDialogResult>(
       context: context,
       builder: (_) => CheckOutConfirmDialog(
         visit: visit,
@@ -35,7 +45,7 @@ class CheckOutConfirmDialog extends StatefulWidget {
         fromQrScan: fromQrScan,
       ),
     );
-    return result ?? false;
+    return result ?? const CheckOutDialogResult(confirmed: false);
   }
 
   @override
@@ -43,8 +53,15 @@ class CheckOutConfirmDialog extends StatefulWidget {
 }
 
 class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
-  bool _cardChecked = true;
-  bool _ktpChecked = true;
+  final TextEditingController _notesCtrl = TextEditingController();
+  bool _cardsVerified = true;
+  bool _departureVerified = true;
+
+  @override
+  void dispose() {
+    _notesCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,14 +70,14 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
     final v = widget.visit;
     final isOverstay = v.isOverstay(widget.overstayHours);
     final isDarurat = v.visitCategory == VisitCategory.darurat;
-    final canConfirm = (!v.hasVisitorCard || _cardChecked) &&
-        (!v.ktpGuaranteed || _ktpChecked);
+    final canConfirm =
+        _departureVerified && (!v.hasVisitorCard || _cardsVerified);
 
     return Dialog(
       insetPadding: const EdgeInsets.all(20),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Padding(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -89,7 +106,11 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(LucideIcons.scanLine, size: 13, color: p.success),
+                          Icon(
+                            LucideIcons.scanLine,
+                            size: 13,
+                            color: p.success,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             'QR Terverifikasi',
@@ -105,15 +126,15 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
               const SizedBox(height: 16),
               Text(
                 v.hasVisitorCard
-                    ? 'Konfirmasi pengembalian kartu'
-                    : 'Konfirmasi selesai / keluar area',
+                    ? 'Konfirmasi Check-Out & Pengembalian Kartu'
+                    : 'Konfirmasi Check-Out Tamu / Tim',
                 style: textTheme.titleLarge,
               ),
               const SizedBox(height: 4),
               Text(
-                v.hasVisitorCard && v.ktpGuaranteed
-                    ? 'Pastikan kartu VISITOR diterima kembali dan jaminan ${v.guaranteedIdLabel} sudah diserahkan ke pengunjung.'
-                    : 'Pastikan seluruh tamu atau tim ${v.companyName} telah meninggalkan area dan jam keluar dicatat.',
+                v.hasVisitorCard
+                    ? 'Pastikan seluruh kartu VISITOR diterima kembali sebelum mencatat jam keluar.'
+                    : 'Pastikan seluruh tamu atau tim telah meninggalkan area kantor.',
                 style: textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
@@ -128,90 +149,95 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _row(context, 'Kategori', v.visitCategory.label),
-                    if (v.allCardNumbers.length > 1) ...[
+                    _row(context, 'Mode', v.visitCategory.label),
+                    const SizedBox(height: 6),
+                    _row(context, 'Tamu / Instansi', v.displayPrimaryTitle),
+                    const SizedBox(height: 6),
+                    _row(
+                      context,
+                      'Jumlah orang',
+                      '${v.personCount} orang',
+                    ),
+                    const SizedBox(height: 6),
+                    _row(context, 'Tujuan / Area', v.hostTarget),
+                    if (v.escortName.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      _row(context, 'Daftar kartu', v.allCardsSummary),
+                      _row(context, 'Pendamping', v.escortName),
+                    ],
+                    if (v.hasVisitorCard) ...[
+                      const SizedBox(height: 6),
+                      _row(context, 'Kartu VISITOR', v.allCardsSummary),
                     ],
                     const SizedBox(height: 6),
                     _row(
                       context,
-                      'Pengunjung',
-                      '${v.visitorName} (${v.companyName})${v.personCount > 1 ? ' · ${v.personCount} orang' : ''}',
-                    ),
-                    const SizedBox(height: 6),
-                    _row(
-                      context,
-                      'Keperluan',
-                      v.hostTarget.isEmpty
-                          ? v.visitPurpose
-                          : '${v.visitPurpose} · ${v.hostTarget}',
-                    ),
-                    const SizedBox(height: 6),
-                    _row(
-                      context,
-                      'Waktu masuk',
+                      'Masuk & durasi',
                       '${DateFormatters.dateTime(v.checkInAt)} (${DateFormatters.duration(v.elapsedDuration())})',
                     ),
-                    if (v.officialLetterNumber.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      _row(context, 'No. Surat', v.officialLetterNumber),
-                    ],
-                    if (v.vehiclePlate.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      _row(context, 'Plat kendaraan', v.vehiclePlate),
-                    ],
                   ],
                 ),
               ),
-              if (v.hasVisitorCard || v.ktpGuaranteed) ...[
-                const SizedBox(height: 16),
-                if (v.hasVisitorCard)
-                  CheckboxListTile(
-                    value: _cardChecked,
-                    onChanged: (val) =>
-                        setState(() => _cardChecked = val ?? false),
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    dense: true,
-                    title: Text(
-                      v.allCardNumbers.length > 1
-                          ? 'Semua ${v.allCardNumbers.length} kartu VISITOR (${v.allCardsSummary}) sudah diterima kembali'
-                          : 'Kartu VISITOR ${v.visitorCardNumber} sudah diterima kembali',
-                      style: textTheme.bodyMedium,
-                    ),
+              const SizedBox(height: 14),
+              if (v.hasVisitorCard)
+                CheckboxListTile(
+                  value: _cardsVerified,
+                  onChanged: (val) =>
+                      setState(() => _cardsVerified = val ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  dense: true,
+                  title: Text(
+                    v.allCardNumbers.length > 1
+                        ? 'Seluruh ${v.allCardNumbers.length} kartu (${v.allCardsSummary}) sudah diterima kembali'
+                        : 'Kartu VISITOR ${v.visitorCardNumber} sudah diterima kembali',
+                    style: textTheme.bodyMedium,
                   ),
-                if (v.ktpGuaranteed)
-                  CheckboxListTile(
-                    value: _ktpChecked,
-                    onChanged: (val) =>
-                        setState(() => _ktpChecked = val ?? false),
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    dense: true,
-                    title: Text(
-                      'Jaminan ${v.guaranteedIdLabel} sudah diserahkan kembali ke pengunjung',
-                      style: textTheme.bodyMedium,
-                    ),
-                  ),
-              ],
+                ),
+              CheckboxListTile(
+                value: _departureVerified,
+                onChanged: (val) =>
+                    setState(() => _departureVerified = val ?? false),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                dense: true,
+                title: Text(
+                  'Tamu / rombongan (${v.personCount} orang) telah keluar dari area gedung',
+                  style: textTheme.bodyMedium,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _notesCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Catatan Check-Out (opsional)',
+                  hintText: 'Contoh: Selesai aman / 1 kartu rusak / catatan pos',
+                ),
+              ),
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(false),
+                    onPressed: () => Navigator.of(context)
+                        .pop(const CheckOutDialogResult(confirmed: false)),
                     child: const Text('Batal'),
                   ),
                   const SizedBox(width: 8),
                   FilledButton.icon(
-                    onPressed:
-                        canConfirm ? () => Navigator.of(context).pop(true) : null,
-                    icon: const Icon(LucideIcons.check, size: 16),
+                    onPressed: canConfirm
+                        ? () => Navigator.of(context).pop(
+                              CheckOutDialogResult(
+                                confirmed: true,
+                                notes: _notesCtrl.text.trim(),
+                              ),
+                            )
+                        : null,
+                    icon: const Icon(LucideIcons.logOut, size: 16),
                     label: Text(
                       v.hasVisitorCard
-                          ? 'Selesai (Kartu Kembali)'
-                          : 'Tandai Selesai / Keluar',
+                          ? 'Selesaikan Check-Out'
+                          : 'Konfirmasi Keluar',
                     ),
                   ),
                 ],
@@ -229,7 +255,7 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 108,
+          width: 112,
           child: Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(

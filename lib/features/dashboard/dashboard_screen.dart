@@ -98,26 +98,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
     Visit visit, {
     bool fromQrScan = false,
   }) async {
-    final confirmed = await CheckOutConfirmDialog.show(
+    final result = await CheckOutConfirmDialog.show(
       context,
       visit: visit,
       overstayHours: widget.settings.overstayHours,
       fromQrScan: fromQrScan,
     );
-    if (!confirmed || !mounted) return;
+    if (!result.confirmed || !mounted) return;
 
     try {
       await widget.services.visitRepository.checkOut(
         visit: visit,
         officer: widget.currentUser,
+        checkOutNotes: result.notes,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               visit.hasVisitorCard
-                  ? 'Kartu ${visit.visitorCardNumber} kembali · Kunjungan selesai'
-                  : 'Log ${visit.visitCategory.label} (${visit.companyName}) ditandai selesai',
+                  ? 'Check-Out selesai · Kartu ${visit.allCardsSummary} kembali tersedia'
+                  : 'Log ${visit.visitCategory.label} (${visit.displayPrimaryTitle}) ditandai selesai',
             ),
           ),
         );
@@ -157,11 +158,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (_search.trim().isEmpty) return true;
       final q = _search.trim().toLowerCase();
       return v.displayCardTag.toLowerCase().contains(q) ||
+          v.allCardsSummary.toLowerCase().contains(q) ||
           v.visitorName.toLowerCase().contains(q) ||
           v.companyName.toLowerCase().contains(q) ||
           v.visitPurpose.toLowerCase().contains(q) ||
           v.hostTarget.toLowerCase().contains(q) ||
-          v.officialLetterNumber.toLowerCase().contains(q) ||
+          v.escortName.toLowerCase().contains(q) ||
           v.vehiclePlate.toLowerCase().contains(q);
     }).toList();
 

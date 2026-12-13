@@ -83,7 +83,7 @@ class ActiveVisitCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              visit.visitorName,
+              visit.displayPrimaryTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: textTheme.titleMedium?.copyWith(
@@ -92,11 +92,7 @@ class ActiveVisitCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              [
-                visit.companyName,
-                if (visit.personCount > 1) '${visit.personCount} orang',
-                if (visit.phoneNumber.isNotEmpty) visit.phoneNumber,
-              ].join(' · '),
+              visit.displaySecondarySubtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: textTheme.bodySmall,
@@ -157,15 +153,15 @@ class ActiveVisitCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  visit.ktpGuaranteed ? LucideIcons.idCard : LucideIcons.shield,
+                  visit.idVerifiedVisually ? LucideIcons.idCard : LucideIcons.shield,
                   size: 15,
                   color: p.textMuted,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    visit.ktpGuaranteed
-                        ? 'Jaminan ${visit.guaranteedIdLabel} · ${visit.checkInOfficerName}'
+                    visit.idVerifiedVisually
+                        ? 'Visual ${visit.guaranteedIdLabel} · ${visit.checkInOfficerName}'
                         : '${visit.visitCategory.label} · ${visit.checkInOfficerName}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

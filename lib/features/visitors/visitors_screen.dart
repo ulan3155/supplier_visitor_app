@@ -653,6 +653,8 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
             vehicleShortPath = uploaded;
           case EvidenceType.ktp:
           case EvidenceType.kendaraan:
+          case EvidenceType.fotoWajah:
+          case EvidenceType.fotoSuratTugas:
             break;
         }
       }

@@ -26,22 +26,32 @@ rules_version = '2';
 //
 // Collection: kunjungan
 // Document ID: {visitId}
-// Fields:
+// Fields (3-Mode Check-In: Reguler / Instansi / Darurat, UU PDP compliant):
 //   - visitCategory: string (required, enum: 'reguler' | 'instansi' | 'darurat')
-//   - personCount: number (required, 1..500)
-//   - officialLetterNumber: string (required key, 0..100 chars)
+//   - emergencyCategory: string (required key, 0..60 chars; 1..60 required for 'darurat')
 //   - visitorName: string (required, 1..120 chars)
-//   - companyName: string (required, 1..150 chars)
-//   - phoneNumber: string (required; 6..30 chars for 'reguler', 0..30 chars for 'instansi' | 'darurat')
+//   - companyName: string (required key, 0..150 chars; 1..150 required for 'instansi' & 'darurat')
+//   - positionTitle: string (required key, 0..100 chars)
+//   - phoneNumber: string (required key, 0..30 chars; 6..30 required for 'reguler' & 'instansi')
+//   - personCount: number (required, 1..500)
+//   - vehicleType: string (required key, 0..40 chars)
+//   - vehiclePlate: string (required key, 0..30 chars)
+//   - hostTarget: string (required, 1..150 chars)
 //   - visitPurpose: string (required, 1..200 chars)
-//   - hostTarget: string (required key, 0..120 chars)
-//   - ktpGuaranteed: bool (required; must be true for 'reguler', bool for 'instansi' | 'darurat')
+//   - escortName: string (required key, 0..120 chars; 1..120 required for 'darurat')
+//   - participantList: string (required key, 0..2000 chars)
 //   - guaranteedIdType: string (required, enum: 'ktp' | 'sim' | 'paspor' | 'kitas' | 'idCard' | 'kartuPelajar' | 'lainnya')
 //   - guaranteedIdTypeOther: string (required key, 0..60 chars)
-//   - visitorCardId: string (required key; 1..60 chars for 'reguler'; '' or paired 1..60 chars for 'instansi' | 'darurat')
-//   - visitorCardNumber: string (required key; 2..30 chars for 'reguler'; '' or paired 2..30 chars for 'instansi' | 'darurat')
-//   - visitorCardIds: list (required key, max 50 items; size == visitorCardNumbers.size(); >= 1 for 'reguler', 0 or >= 1 for 'instansi' | 'darurat')
-//   - visitorCardNumbers: list (required key, max 50 items; size == visitorCardIds.size())
+//   - idVerifiedVisually: bool (required; true required for 'reguler' & 'instansi')
+//   - privacyConsent: bool (required; true required for 'reguler')
+//   - isCollectiveCard: bool (required)
+//   - bypassCard: bool (required)
+//   - visitorCardId: string (required key, 0..60 chars; paired with visitorCardIds[0] or '')
+//   - visitorCardNumber: string (required key, 0..30 chars; paired with visitorCardNumbers[0] or '')
+//   - visitorCardIds: list (required key, 0..50 items; size == visitorCardNumbers.size(); == personCount for 'reguler' and non-collective 'instansi'; >= 1 for non-bypass 'darurat')
+//   - visitorCardNumbers: list (required key, 0..50 items; size == visitorCardIds.size())
+//   - facePhotoPath: string | null (required key, max 300 chars, no path traversal; non-empty required for 'reguler' & 'instansi')
+//   - assignmentLetterPhotoPath: string | null (required key, max 300 chars, no path traversal)
 //   - checkInAt: timestamp (required, immutable)
 //   - checkOutAt: timestamp | null (required key; null when 'dipinjam', timestamp when 'selesai')
 //   - status: string (required, enum: 'dipinjam' | 'selesai')
@@ -49,12 +59,9 @@ rules_version = '2';
 //   - checkInOfficerName: string (required, 1..100 chars)
 //   - checkOutOfficerId: string | null (required key; null when 'dipinjam', 1..128 chars when 'selesai')
 //   - checkOutOfficerName: string | null (required key; null when 'dipinjam', 1..100 chars when 'selesai')
-//   - vehiclePlate: string (required key, 0..30 chars)
-//   - notes: string (required key, 0..500 chars)
-//   - ktpPhotoPath: string | null (required key, max 300 chars, no path traversal)
-//   - vehiclePhotoPath: string | null (required key, max 300 chars, no path traversal)
-//   - ktpReturned: bool (required; false when 'dipinjam', == ktpGuaranteed when 'selesai')
 //   - cardReturned: bool (required; false when 'dipinjam', == (visitorCardId.size() > 0) when 'selesai')
+//   - checkOutNotes: string (required key, 0..500 chars; '' when 'dipinjam')
+//   - notes: string (required key, 0..500 chars)
 //   - updatedAt: timestamp (required)
 //
 // Collection: settings
@@ -225,20 +232,30 @@ service cloud.firestore {
     function isValidVisit(data) {
       let allowedFields = [
         'visitCategory',
-        'personCount',
-        'officialLetterNumber',
+        'emergencyCategory',
         'visitorName',
         'companyName',
+        'positionTitle',
         'phoneNumber',
-        'visitPurpose',
+        'personCount',
+        'vehicleType',
+        'vehiclePlate',
         'hostTarget',
-        'ktpGuaranteed',
+        'visitPurpose',
+        'escortName',
+        'participantList',
         'guaranteedIdType',
         'guaranteedIdTypeOther',
+        'idVerifiedVisually',
+        'privacyConsent',
+        'isCollectiveCard',
+        'bypassCard',
         'visitorCardId',
         'visitorCardNumber',
         'visitorCardIds',
         'visitorCardNumbers',
+        'facePhotoPath',
+        'assignmentLetterPhotoPath',
         'checkInAt',
         'checkOutAt',
         'status',
@@ -246,78 +263,91 @@ service cloud.firestore {
         'checkInOfficerName',
         'checkOutOfficerId',
         'checkOutOfficerName',
-        'vehiclePlate',
-        'notes',
-        'ktpPhotoPath',
-        'vehiclePhotoPath',
-        'ktpReturned',
         'cardReturned',
+        'checkOutNotes',
+        'notes',
         'updatedAt'
       ];
       return hasOnlyAllowedFields(data, allowedFields) &&
         hasRequiredFields(data, allowedFields) &&
         isValidVisitCategory(data.visitCategory) &&
+        isValidString(data.emergencyCategory, 0, 60) &&
+        isValidString(data.visitorName, 1, 120) &&
+        isValidString(data.companyName, 0, 150) &&
+        isValidString(data.positionTitle, 0, 100) &&
+        isValidString(data.phoneNumber, 0, 30) &&
         data.personCount is number &&
         data.personCount >= 1 &&
         data.personCount <= 500 &&
-        isValidString(data.officialLetterNumber, 0, 100) &&
-        isValidString(data.visitorName, 1, 120) &&
-        isValidString(data.companyName, 1, 150) &&
+        isValidString(data.vehicleType, 0, 40) &&
+        isValidString(data.vehiclePlate, 0, 30) &&
+        isValidString(data.hostTarget, 1, 150) &&
         isValidString(data.visitPurpose, 1, 200) &&
-        isValidString(data.hostTarget, 0, 120) &&
+        isValidString(data.escortName, 0, 120) &&
+        isValidString(data.participantList, 0, 2000) &&
         isValidIdType(data.guaranteedIdType) &&
         isValidString(data.guaranteedIdTypeOther, 0, 60) &&
+        data.idVerifiedVisually is bool &&
+        data.privacyConsent is bool &&
+        data.isCollectiveCard is bool &&
+        data.bypassCard is bool &&
+        isValidString(data.visitorCardId, 0, 60) &&
+        isValidString(data.visitorCardNumber, 0, 30) &&
         data.visitorCardIds is list &&
         data.visitorCardIds.size() <= 50 &&
         data.visitorCardNumbers is list &&
         data.visitorCardNumbers.size() <= 50 &&
         data.visitorCardIds.size() == data.visitorCardNumbers.size() &&
         (
-          (data.visitCategory == 'reguler' &&
-            isValidString(data.phoneNumber, 6, 30) &&
-            data.ktpGuaranteed == true &&
-            isValidString(data.visitorCardId, 1, 60) &&
+          (data.visitorCardId == '' &&
+            data.visitorCardNumber == '' &&
+            data.visitorCardIds.size() == 0) ||
+          (isValidString(data.visitorCardId, 1, 60) &&
             isValidString(data.visitorCardNumber, 2, 30) &&
             data.visitorCardIds.size() >= 1 &&
             data.visitorCardIds[0] == data.visitorCardId &&
-            data.visitorCardNumbers[0] == data.visitorCardNumber) ||
-          (data.visitCategory in ['instansi', 'darurat'] &&
-            isValidString(data.phoneNumber, 0, 30) &&
-            data.ktpGuaranteed is bool &&
-            (
-              (data.visitorCardId == '' &&
-                data.visitorCardNumber == '' &&
-                data.visitorCardIds.size() == 0) ||
-              (isValidString(data.visitorCardId, 1, 60) &&
-                isValidString(data.visitorCardNumber, 2, 30) &&
-                data.visitorCardIds.size() >= 1 &&
-                data.visitorCardIds[0] == data.visitorCardId &&
-                data.visitorCardNumbers[0] == data.visitorCardNumber)
-            ))
+            data.visitorCardNumbers[0] == data.visitorCardNumber)
+        ) &&
+        isValidNullablePhotoPath(data.facePhotoPath, 300) &&
+        isValidNullablePhotoPath(data.assignmentLetterPhotoPath, 300) &&
+        (
+          (data.visitCategory == 'reguler' &&
+            isValidString(data.phoneNumber, 6, 30) &&
+            data.idVerifiedVisually == true &&
+            data.privacyConsent == true &&
+            isValidString(data.facePhotoPath, 1, 300) &&
+            data.visitorCardIds.size() == data.personCount) ||
+          (data.visitCategory == 'instansi' &&
+            isValidString(data.companyName, 1, 150) &&
+            isValidString(data.phoneNumber, 6, 30) &&
+            data.idVerifiedVisually == true &&
+            isValidString(data.facePhotoPath, 1, 300) &&
+            (data.isCollectiveCard || data.visitorCardIds.size() == data.personCount)) ||
+          (data.visitCategory == 'darurat' &&
+            isValidString(data.emergencyCategory, 1, 60) &&
+            isValidString(data.companyName, 1, 150) &&
+            isValidString(data.escortName, 1, 120) &&
+            (data.bypassCard || data.visitorCardIds.size() >= 1))
         ) &&
         data.checkInAt is timestamp &&
         data.status in ['dipinjam', 'selesai'] &&
         isValidString(data.checkInOfficerId, 1, 128) &&
         isValidString(data.checkInOfficerName, 1, 100) &&
-        isValidString(data.vehiclePlate, 0, 30) &&
-        isValidString(data.notes, 0, 500) &&
-        isValidNullablePhotoPath(data.ktpPhotoPath, 300) &&
-        isValidNullablePhotoPath(data.vehiclePhotoPath, 300) &&
-        data.ktpReturned is bool &&
         data.cardReturned is bool &&
+        isValidString(data.checkOutNotes, 0, 500) &&
+        isValidString(data.notes, 0, 500) &&
         data.updatedAt is timestamp &&
         (
           (data.status == 'dipinjam' &&
             data.checkOutAt == null &&
             data.checkOutOfficerId == null &&
             data.checkOutOfficerName == null &&
-            data.ktpReturned == false &&
-            data.cardReturned == false) ||
+            data.cardReturned == false &&
+            data.checkOutNotes == '') ||
           (data.status == 'selesai' &&
             data.checkOutAt is timestamp &&
             isValidString(data.checkOutOfficerId, 1, 128) &&
             isValidString(data.checkOutOfficerName, 1, 100) &&
-            data.ktpReturned == data.ktpGuaranteed &&
             data.cardReturned == (data.visitorCardId.size() > 0))
         );
     }
@@ -495,11 +525,11 @@ service cloud.firestore {
       allow create: if isActiveUser() &&
         isValidVisit(request.resource.data) &&
         request.resource.data.status == 'dipinjam' &&
-        request.resource.data.ktpReturned == false &&
         request.resource.data.cardReturned == false &&
         request.resource.data.checkOutAt == null &&
         request.resource.data.checkOutOfficerId == null &&
         request.resource.data.checkOutOfficerName == null &&
+        request.resource.data.checkOutNotes == '' &&
         request.resource.data.checkInOfficerId == request.auth.uid;
 
       allow update: if isValidVisit(request.resource.data) &&
@@ -513,14 +543,13 @@ service cloud.firestore {
             'checkOutAt',
             'checkOutOfficerId',
             'checkOutOfficerName',
-            'ktpReturned',
             'cardReturned',
+            'checkOutNotes',
             'updatedAt'
           ]) &&
           request.resource.data.checkOutAt is timestamp &&
           request.resource.data.checkOutOfficerId == request.auth.uid &&
           isValidString(request.resource.data.checkOutOfficerName, 1, 100) &&
-          request.resource.data.ktpReturned == resource.data.ktpGuaranteed &&
           request.resource.data.cardReturned == (resource.data.visitorCardId.size() > 0)) ||
         // Admin data correction (checkInAt & checkInOfficerId remain immutable)
         isAdmin()

@@ -192,11 +192,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
       if (_query.trim().isNotEmpty) {
         final q = _query.trim().toLowerCase();
         return v.displayCardTag.toLowerCase().contains(q) ||
+            v.allCardsSummary.toLowerCase().contains(q) ||
             v.visitorName.toLowerCase().contains(q) ||
             v.companyName.toLowerCase().contains(q) ||
             v.visitPurpose.toLowerCase().contains(q) ||
             v.hostTarget.toLowerCase().contains(q) ||
-            v.officialLetterNumber.toLowerCase().contains(q) ||
+            v.escortName.toLowerCase().contains(q) ||
             v.vehiclePlate.toLowerCase().contains(q);
       }
       return true;
