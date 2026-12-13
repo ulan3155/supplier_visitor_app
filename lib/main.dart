@@ -67,12 +67,16 @@ Future<void> main() async {
       firebaseReady = true;
 
       if (AppConfig.hasSupabaseConfig) {
-        await sb.Supabase.initialize(
-          url: AppConfig.supabaseUrl,
-          publishableKey: AppConfig.supabaseAnonKey,
-          accessToken: () async =>
-              FirebaseAuth.instance.currentUser?.getIdToken(),
-        );
+        try {
+          await sb.Supabase.initialize(
+            url: AppConfig.supabaseUrl,
+            publishableKey: AppConfig.supabaseAnonKey,
+            accessToken: () async =>
+                FirebaseAuth.instance.currentUser?.getIdToken(),
+          );
+        } catch (e) {
+          debugPrint('Supabase init warning: $e');
+        }
       }
     } catch (e) {
       initError = e.toString();

@@ -86,34 +86,52 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
     required Uint8List rawBytes,
   }) async {
     final compressed = await _compressBytes(rawBytes);
-    await _client.storage.from(AppConfig.supabaseEvidenceBucket).uploadBinary(
-          objectPath,
-          compressed,
-          fileOptions: const FileOptions(
-            contentType: 'image/jpeg',
-            upsert: true,
-          ),
+    try {
+      await _client.storage.from(AppConfig.supabaseEvidenceBucket).uploadBinary(
+            objectPath,
+            compressed,
+            fileOptions: const FileOptions(
+              contentType: 'image/jpeg',
+              upsert: true,
+            ),
+          );
+    } on StorageException catch (e) {
+      final msg = e.message.toLowerCase();
+      if (msg.contains('jwt') ||
+          msg.contains('row-level security') ||
+          e.statusCode == '401' ||
+          e.statusCode == '403') {
+        throw Exception(
+          'Upload foto ke Supabase ditolak (${e.message}). Pastikan Firebase Third-Party Auth (supplier-visitor-app) sudah diaktifkan di dashboard Supabase.',
         );
+      }
+      throw Exception('Gagal mengunggah foto ke Supabase: ${e.message}');
+    }
     _urlCache.remove(objectPath);
     return objectPath;
   }
 
   @override
   Future<String?> getSignedUrl(String path) async {
-    if (path.startsWith('local://')) return null;
+    if (path.startsWith('local://') || path.trim().isEmpty) return null;
     final now = DateTime.now();
     final cached = _urlCache[path];
     if (cached != null && now.isBefore(cached.expiresAt)) {
       return cached.url;
     }
-    final url = await _client.storage
-        .from(AppConfig.supabaseEvidenceBucket)
-        .createSignedUrl(path, 900); // 15 minutes
-    _urlCache[path] = _CachedSignedUrl(
-      url,
-      now.add(const Duration(minutes: 12)),
-    );
-    return url;
+    try {
+      final url = await _client.storage
+          .from(AppConfig.supabaseEvidenceBucket)
+          .createSignedUrl(path, 900); // 15 minutes
+      _urlCache[path] = _CachedSignedUrl(
+        url,
+        now.add(const Duration(minutes: 12)),
+      );
+      return url;
+    } catch (e) {
+      debugPrint('Failed to create Supabase signed URL: $e');
+      return null;
+    }
   }
 
   @override
