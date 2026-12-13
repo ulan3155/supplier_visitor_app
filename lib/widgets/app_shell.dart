@@ -11,7 +11,6 @@ import '../features/dashboard/dashboard_screen.dart';
 import '../features/history/history_screen.dart';
 import '../features/reports/report_screen.dart';
 import '../features/users/staff_management_screen.dart';
-import '../features/visitors/visitors_screen.dart';
 import '../models/app_user.dart';
 import '../models/pos_settings.dart';
 import '../models/visit.dart';
@@ -72,11 +71,6 @@ class _AppShellState extends State<AppShell> {
           id: 'checkout',
           label: 'Check-Out',
           icon: LucideIcons.logOut,
-        ),
-        const _NavItem(
-          id: 'visitors',
-          label: 'Visitor',
-          icon: LucideIcons.users,
         ),
         const _NavItem(
           id: 'history',
@@ -500,10 +494,6 @@ class _AppShellState extends State<AppShell> {
           currentUser: widget.currentUser,
           visits: visits,
           settings: settings,
-        ),
-      'visitors' => VisitorsScreen(
-          services: widget.services,
-          currentUser: widget.currentUser,
         ),
       'history' => HistoryScreen(
           services: widget.services,

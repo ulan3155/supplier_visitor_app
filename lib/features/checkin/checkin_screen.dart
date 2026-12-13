@@ -10,7 +10,6 @@ import '../../models/app_user.dart';
 import '../../models/identity_type.dart';
 import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
-import '../../models/visitor_profile.dart';
 import '../../repositories/image_storage_repository.dart';
 import '../../widgets/live_camera/live_camera_dialog.dart';
 import '../../widgets/pos_page_layout.dart';
@@ -104,15 +103,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
   Uint8List? _facePhotoBytes;
   Uint8List? _assignmentLetterBytes;
 
-  VisitorProfile? _linkedVisitor;
-  List<VisitorProfile> _quickVisitors = const [];
   bool _submitting = false;
   VisitValidationResult? _validation;
 
   @override
   void initState() {
     super.initState();
-    _loadQuickVisitors();
     CameraConnectionStore.instance.addListener(_onCameraStoreChanged);
     CameraConnectionStore.instance.ensureLoaded();
   }
@@ -139,16 +135,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _loadQuickVisitors() async {
-    try {
-      final list = await widget.services.visitorRepository
-          .fetchQuickVisitors(limit: 10);
-      if (mounted) setState(() => _quickVisitors = list);
-    } catch (_) {
-      // Non-blocking quick suggestions.
-    }
-  }
-
   int get _personCount {
     final v = int.tryParse(_personCountCtrl.text.trim()) ?? 1;
     return v.clamp(1, 500);
@@ -172,7 +158,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
       _category = next;
       _validation = null;
       _selectedCardIds.clear();
-      _linkedVisitor = null;
 
       if (next == VisitCategory.reguler) {
         _idType = IdentityType.ktp;
@@ -329,27 +314,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
   }
 
-  void _applyVisitorProfile(VisitorProfile v) {
-    setState(() {
-      _linkedVisitor = v;
-      _visitorNameCtrl.text = v.fullName;
-      _companyNameCtrl.text = v.companyName;
-      _phoneCtrl.text = v.activePhone;
-      if (v.vehiclePlate.isNotEmpty) {
-        _vehiclePlateCtrl.text = v.vehiclePlate;
-      }
-      if (_vehicleTypes.contains(v.vehicleType)) {
-        _vehicleType = v.vehicleType;
-      }
-      final allowed = _category == VisitCategory.instansi
-          ? _instansiIdTypes
-          : _regulerIdTypes;
-      _idType = allowed.contains(v.idType) ? v.idType : IdentityType.lainnya;
-      _idTypeOtherCtrl.text =
-          _idType == IdentityType.lainnya ? v.idLabel : '';
-    });
-  }
-
   Future<void> _submit() async {
     final chosenCards = (_category == VisitCategory.darurat && _bypassCard)
         ? const <VisitorCard>[]
@@ -458,15 +422,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
         forcedVisitId: visitId,
       );
 
-      if (_linkedVisitor != null && _category != VisitCategory.darurat) {
-        await widget.services.visitorRepository.recordVisitCheckIn(
-          visitor: _linkedVisitor!,
-          actor: widget.currentUser,
-          activePhone: _phoneCtrl.text,
-          vehiclePlate: _vehiclePlateCtrl.text,
-        );
-      }
-
       if (!mounted) return;
       _resetForm();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -516,7 +471,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
       _selectedCardIds.clear();
       _facePhotoBytes = null;
       _assignmentLetterBytes = null;
-      _linkedVisitor = null;
       _validation = null;
     });
   }
@@ -552,59 +506,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
                       Expanded(
                         child: Text(
                           _validation!.summaryMessage ?? 'Data belum lengkap',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: p.danger,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              // Quick pick from Master Visitor for Reguler & Instansi
-              if (_category != VisitCategory.darurat &&
-                  _quickVisitors.isNotEmpty) ...[
-                Text(
-                  'Isi cepat dari Data Visitor',
-                  style: textTheme.labelMedium,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _quickVisitors.take(6).map((v) {
-                    return ActionChip(
-                      label: Text(
-                        v.isBlacklisted
-                            ? '${v.fullName} (BLACKLIST)'
-                            : '${v.fullName} · ${v.companyName}',
-                      ),
-                      onPressed: () => _applyVisitorProfile(v),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-              ],
-
-              if (_linkedVisitor != null && _linkedVisitor!.isBlacklisted) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: p.dangerTint,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-                    border: Border.all(color: p.danger.withValues(alpha: 0.45)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.shieldAlert, size: 18, color: p.danger),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Peringatan: ${_linkedVisitor!.fullName} berstatus BLACKLIST oleh Admin / Supervisor.',
                           style: textTheme.bodyMedium?.copyWith(
                             color: p.danger,
                             fontWeight: FontWeight.w500,
