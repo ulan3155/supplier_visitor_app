@@ -8,12 +8,14 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatters.dart';
 import '../../models/app_user.dart';
 import '../../models/pos_settings.dart';
+import '../../models/suspicious_report.dart';
 import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
 import '../../widgets/active_visit_card.dart';
 import '../../widgets/card_number_checkout_dialog.dart';
 import '../../widgets/checkout_confirm_dialog.dart';
 import '../../widgets/pos_page_layout.dart';
+import '../../widgets/suspicious_report_sheet.dart';
 import '../../widgets/visit_detail_sheet.dart';
 import '../../widgets/visitor_card_badge.dart';
 
@@ -44,10 +46,13 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   Timer? _clockTimer;
   String _search = '';
+  late final Stream<List<SuspiciousReport>> _suspiciousStream;
 
   @override
   void initState() {
     super.initState();
+    _suspiciousStream =
+        widget.services.suspiciousReportRepository.watchReports(limit: 10);
     // Refresh live elapsed durations every 30 seconds.
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
@@ -395,6 +400,106 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     );
                   },
                 ),
+
+              // Tinjau Tamu / Laporan Curiga section
+              StreamBuilder<List<SuspiciousReport>>(
+                stream: _suspiciousStream,
+                builder: (context, snap) {
+                  final reports = snap.data ?? const <SuspiciousReport>[];
+                  if (reports.isEmpty) return const SizedBox.shrink();
+                  final openCount = reports.where((r) => r.isOpen).length;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 28),
+                      Row(
+                        children: [
+                          Icon(
+                            LucideIcons.shieldAlert,
+                            size: 18,
+                            color: p.danger,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Tinjau Tamu / Laporan Curiga',
+                              style: textTheme.titleLarge,
+                            ),
+                          ),
+                          if (openCount > 0)
+                            StatusLabel(
+                              label: '$openCount perlu tinjauan',
+                              tone: BadgeTone.overstay,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: p.surface,
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusCard),
+                          border: Border.all(
+                            color: openCount > 0
+                                ? p.danger.withValues(alpha: 0.35)
+                                : p.border,
+                          ),
+                        ),
+                        child: Column(
+                          children:
+                              reports.take(5).toList().asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final r = entry.value;
+                            final rTone = switch (r.status) {
+                              SuspiciousReportStatus.terbuka =>
+                                BadgeTone.overstay,
+                              SuspiciousReportStatus.ditinjau =>
+                                BadgeTone.active,
+                              SuspiciousReportStatus.selesai =>
+                                BadgeTone.completed,
+                            };
+                            return Column(
+                              children: [
+                                if (idx > 0) const Divider(),
+                                ListTile(
+                                  onTap: () => SuspiciousReportSheet.show(
+                                    context,
+                                    report: r,
+                                    currentUser: widget.currentUser,
+                                    services: widget.services,
+                                  ),
+                                  leading: VisitorCardBadge(
+                                    cardNumber: r.idLabel,
+                                    tone: rTone,
+                                  ),
+                                  title: Text(
+                                    '${r.visitorName}${r.companyName.isNotEmpty ? ' (${r.companyName})' : ''} — ${r.suspicionReason}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${DateFormatters.dateTime(r.createdAt)} · Pelapor: ${r.reportedByName}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.bodySmall,
+                                  ),
+                                  trailing: StatusLabel(
+                                    label: r.status.label,
+                                    tone: rTone,
+                                  ),
+                                ),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
 
               // Recent completed today strip
               if (todayVisits.where((v) => !v.isActive).isNotEmpty) ...[

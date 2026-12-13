@@ -6,7 +6,7 @@ const FIREBASE_PROJECT_ID = "supplier-visitor-app";
 const BUCKET_NAME = "visit-evidence";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_PATH_RE =
-  /^(kunjungan|visitors)\/[a-zA-Z0-9_-]{1,100}\/[a-zA-Z0-9_.-]{1,120}\.(jpg|jpeg|png|webp)$/i;
+  /^(kunjungan|visitors|curiga)\/[a-zA-Z0-9_-]{1,100}\/[a-zA-Z0-9_.-]{1,120}\.(jpg|jpeg|png|webp)$/i;
 
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL(

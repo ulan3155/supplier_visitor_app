@@ -2,6 +2,7 @@ import '../config/app_config.dart';
 import '../theme/theme_controller.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/image_storage_repository.dart';
+import '../../repositories/suspicious_report_repository.dart';
 import '../../repositories/visit_repository.dart';
 import '../../repositories/visitor_card_repository.dart';
 import '../../repositories/visitor_repository.dart';
@@ -13,6 +14,7 @@ class AppServices {
     required this.visitorCardRepository,
     required this.visitRepository,
     required this.visitorRepository,
+    required this.suspiciousReportRepository,
     required this.imageStorageRepository,
   });
 
@@ -21,6 +23,7 @@ class AppServices {
   final VisitorCardRepository visitorCardRepository;
   final VisitRepository visitRepository;
   final VisitorRepository visitorRepository;
+  final SuspiciousReportRepository suspiciousReportRepository;
   final ImageStorageRepository imageStorageRepository;
 
   factory AppServices.create({required ThemeController themeController}) {
@@ -37,6 +40,7 @@ class AppServices {
           ? SupabaseVisitRepository()
           : FirestoreVisitRepository(),
       visitorRepository: VisitorRepository(),
+      suspiciousReportRepository: SuspiciousReportRepository(),
       imageStorageRepository: hasSupabase
           ? SupabaseImageStorageRepository()
           : LocalPreviewStorageRepository(),

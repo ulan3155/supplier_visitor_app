@@ -109,6 +109,33 @@ rules_version = '2';
 //    are supported during operational updates; `create` and admin full updates
 //    strictly enforce the complete 25-field schema.)
 //
+// Collection: laporan_curiga
+// Document ID: {reportId} (Laporan Tamu Mencurigakan / Tinjau Tamu)
+// Fields:
+//   - visitCategory: string (required, enum: 'reguler' | 'instansi' | 'darurat')
+//   - visitorName: string (required, 1..120 chars)
+//   - companyName: string (required key, 0..150 chars)
+//   - phoneNumber: string (required key, 0..30 chars)
+//   - personCount: number (required, 1..500)
+//   - vehicleType: string (required key, 0..40 chars)
+//   - vehiclePlate: string (required key, 0..30 chars)
+//   - hostTarget: string (required key, 0..150 chars)
+//   - visitPurpose: string (required key, 0..200 chars)
+//   - idType: string (required, enum: 'ktp' | 'sim' | 'paspor' | 'kitas' | 'idCard' | 'kartuPelajar' | 'lainnya')
+//   - idTypeOther: string (required key, 0..60 chars)
+//   - suspicionReason: string (required, 1..500 chars)
+//   - copiedSummary: string (required key, 0..3000 chars)
+//   - facePhotoPath: string | null (required key, immutable, max 300 chars, no path traversal)
+//   - idCardPhotoPath: string (required, immutable, 1..300 chars, no path traversal)
+//   - status: string (required, enum: 'terbuka' | 'ditinjau' | 'selesai'; 'terbuka' on create)
+//   - reportedByUid: string (required, immutable, 1..128 chars, == auth.uid on create)
+//   - reportedByName: string (required, immutable, 1..100 chars)
+//   - reviewedByUid: string | null (required key; null on create, 1..128 chars == auth.uid on admin update)
+//   - reviewedByName: string | null (required key; null on create, 1..100 chars on admin update)
+//   - reviewNotes: string (required key, 0..500 chars; '' on create)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -534,6 +561,63 @@ service cloud.firestore {
         data.updatedByUid == request.auth.uid;
     }
 
+    function isValidSuspiciousReport(data) {
+      let allowedFields = [
+        'visitCategory',
+        'visitorName',
+        'companyName',
+        'phoneNumber',
+        'personCount',
+        'vehicleType',
+        'vehiclePlate',
+        'hostTarget',
+        'visitPurpose',
+        'idType',
+        'idTypeOther',
+        'suspicionReason',
+        'copiedSummary',
+        'facePhotoPath',
+        'idCardPhotoPath',
+        'status',
+        'reportedByUid',
+        'reportedByName',
+        'reviewedByUid',
+        'reviewedByName',
+        'reviewNotes',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, allowedFields) &&
+        isValidVisitCategory(data.visitCategory) &&
+        isValidString(data.visitorName, 1, 120) &&
+        isValidString(data.companyName, 0, 150) &&
+        isValidString(data.phoneNumber, 0, 30) &&
+        data.personCount is number &&
+        data.personCount >= 1 &&
+        data.personCount <= 500 &&
+        isValidString(data.vehicleType, 0, 40) &&
+        isValidString(data.vehiclePlate, 0, 30) &&
+        isValidString(data.hostTarget, 0, 150) &&
+        isValidString(data.visitPurpose, 0, 200) &&
+        isValidIdType(data.idType) &&
+        isValidString(data.idTypeOther, 0, 60) &&
+        isValidString(data.suspicionReason, 1, 500) &&
+        isValidString(data.copiedSummary, 0, 3000) &&
+        isValidNullablePhotoPath(data.facePhotoPath, 300) &&
+        isValidString(data.idCardPhotoPath, 1, 300) &&
+        !data.idCardPhotoPath.matches(".*\\.\\..*") &&
+        data.status in ['terbuka', 'ditinjau', 'selesai'] &&
+        isValidString(data.reportedByUid, 1, 128) &&
+        isValidString(data.reportedByName, 1, 100) &&
+        (data.reviewedByUid == null || isValidString(data.reviewedByUid, 1, 128)) &&
+        (data.reviewedByName == null || isValidString(data.reviewedByName, 1, 100)) &&
+        (data.reviewedByUid == null) == (data.reviewedByName == null) &&
+        isValidString(data.reviewNotes, 0, 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -687,7 +771,42 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // 6. Default Deny Catch-All
+    // 6. Laporan Curiga / Tinjau Tamu (laporan_curiga)
+    match /laporan_curiga/{reportId} {
+      allow read: if isActiveUser();
+
+      allow create: if isActiveUser() &&
+        isValidSuspiciousReport(request.resource.data) &&
+        request.resource.data.status == 'terbuka' &&
+        request.resource.data.reportedByUid == request.auth.uid &&
+        request.resource.data.reviewedByUid == null &&
+        request.resource.data.reviewedByName == null &&
+        request.resource.data.reviewNotes == '';
+
+      allow update: if isAdmin() &&
+        isValidSuspiciousReport(request.resource.data) &&
+        areImmutableFieldsUnchanged([
+          'createdAt',
+          'reportedByUid',
+          'reportedByName',
+          'idCardPhotoPath',
+          'facePhotoPath'
+        ]) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'reviewedByUid',
+          'reviewedByName',
+          'reviewNotes',
+          'updatedAt'
+        ]) &&
+        request.resource.data.reviewedByUid == request.auth.uid &&
+        isValidString(request.resource.data.reviewedByName, 1, 100) &&
+        request.resource.data.updatedAt is timestamp;
+
+      allow delete: if isAdmin();
+    }
+
+    // 7. Default Deny Catch-All
     match /{document=**} {
       allow read, write: if false;
     }

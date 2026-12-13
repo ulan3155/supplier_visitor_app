@@ -35,6 +35,12 @@ abstract class ImageStorageRepository {
     required Uint8List rawBytes,
   });
 
+  Future<String> uploadSuspiciousPhoto({
+    required String reportId,
+    required String fileName,
+    required Uint8List rawBytes,
+  });
+
   Future<String?> getSignedUrl(String path);
   Uint8List? getLocalPreviewBytes(String path);
 }
@@ -91,6 +97,18 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
     final ts = DateTime.now().millisecondsSinceEpoch;
     return _uploadToBucket(
       objectPath: 'visitors/$visitorId/${type.fileName}_$ts.jpg',
+      rawBytes: rawBytes,
+    );
+  }
+
+  @override
+  Future<String> uploadSuspiciousPhoto({
+    required String reportId,
+    required String fileName,
+    required Uint8List rawBytes,
+  }) async {
+    return _uploadToBucket(
+      objectPath: 'curiga/$reportId/$fileName.jpg',
       rawBytes: rawBytes,
     );
   }
@@ -215,6 +233,18 @@ class LocalPreviewStorageRepository implements ImageStorageRepository {
     final ts = DateTime.now().millisecondsSinceEpoch;
     return _saveLocal(
       'local://visitors/$visitorId/${type.fileName}_$ts.jpg',
+      rawBytes,
+    );
+  }
+
+  @override
+  Future<String> uploadSuspiciousPhoto({
+    required String reportId,
+    required String fileName,
+    required Uint8List rawBytes,
+  }) async {
+    return _saveLocal(
+      'local://curiga/$reportId/$fileName.jpg',
       rawBytes,
     );
   }

@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -8,6 +7,7 @@ import '../../core/di/app_services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/app_user.dart';
 import '../../models/identity_type.dart';
+import '../../models/suspicious_report.dart';
 import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
 import '../../repositories/image_storage_repository.dart';
@@ -75,6 +75,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
     IdentityType.lainnya,
   ];
 
+  static const List<String> _suspicionPresets = [
+    'Foto wajah tidak cocok dengan identitas',
+    'Identitas diduga palsu / tidak valid',
+    'Menggunakan identitas milik orang lain',
+    'Keterangan / tujuan mencurigakan',
+  ];
+
   final _visitorNameCtrl = TextEditingController();
   final _companyNameCtrl = TextEditingController();
   final _positionTitleCtrl = TextEditingController();
@@ -87,6 +94,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   final _participantListCtrl = TextEditingController();
   final _idTypeOtherCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  final _suspicionReasonCtrl = TextEditingController();
 
   final ImagePicker _picker = ImagePicker();
 
@@ -96,14 +104,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
   IdentityType _idType = IdentityType.ktp;
   bool _idVerifiedVisually = false;
   bool _privacyConsent = false;
+  bool _isSuspiciousReview = false;
   bool _isCollectiveCard = false;
   bool _bypassCard = true;
 
   final List<String> _selectedCardIds = [];
   Uint8List? _facePhotoBytes;
   Uint8List? _assignmentLetterBytes;
+  Uint8List? _suspiciousIdPhotoBytes;
 
   bool _submitting = false;
+  bool _submittingSuspicious = false;
   VisitValidationResult? _validation;
 
   @override
@@ -128,6 +139,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     _participantListCtrl.dispose();
     _idTypeOtherCtrl.dispose();
     _notesCtrl.dispose();
+    _suspicionReasonCtrl.dispose();
     super.dispose();
   }
 
@@ -169,6 +181,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
       } else if (next == VisitCategory.darurat) {
         _bypassCard = true;
         _isCollectiveCard = false;
+        _isSuspiciousReview = false;
         if (_escortNameCtrl.text.trim().isEmpty) {
           _escortNameCtrl.text = widget.currentUser.name;
         }
@@ -311,6 +324,188 @@ class _CheckInScreenState extends State<CheckInScreen> {
           SnackBar(content: Text('Gagal mengambil foto surat tugas: $e')),
         );
       }
+    }
+  }
+
+  String _currentIdLabel() {
+    return _idType == IdentityType.idCard
+        ? 'ID Card Pegawai'
+        : _idType.displayLabel(_idTypeOtherCtrl.text);
+  }
+
+  String _buildSuspiciousSummary() {
+    return SuspiciousReport.buildCopiedSummary(
+      categoryLabel: _category.label,
+      visitorName: _visitorNameCtrl.text,
+      companyName: _companyNameCtrl.text,
+      phoneNumber: _phoneCtrl.text,
+      personCount: _personCount,
+      vehicleType: _vehicleType,
+      vehiclePlate: _vehiclePlateCtrl.text,
+      hostTarget: _hostTargetCtrl.text,
+      visitPurpose: _purposeCtrl.text,
+      idLabel: _currentIdLabel(),
+      suspicionReason: _suspicionReasonCtrl.text,
+      officerName: widget.currentUser.name,
+    );
+  }
+
+  Future<void> _copySuspiciousSummary({bool silent = false}) async {
+    final text = _buildSuspiciousSummary();
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!silent && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Data tamu disalin otomatis ke clipboard'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _selectValidationPhoto() async {
+    setState(() {
+      _isSuspiciousReview = false;
+      final next = !(_idVerifiedVisually &&
+          (_category != VisitCategory.reguler || _privacyConsent));
+      _idVerifiedVisually = next;
+      _privacyConsent = next;
+      _validation = null;
+    });
+  }
+
+  Future<void> _selectTinjauTamu() async {
+    setState(() {
+      _isSuspiciousReview = true;
+      _idVerifiedVisually = false;
+      _privacyConsent = false;
+      _validation = null;
+    });
+    await _copySuspiciousSummary(silent: true);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Mode Tinjau Tamu aktif — data tamu otomatis disalin. Ambil foto identitas untuk Laporan Curiga.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _captureSuspiciousIdPhoto({required bool preferCamera}) async {
+    try {
+      Uint8List? bytes;
+      final label = _currentIdLabel();
+      if (preferCamera) {
+        bytes = await LiveCameraDialog.capturePhoto(
+          context,
+          title: 'Foto $label (Laporan Curiga)',
+          subtitle:
+              'Ambil foto kartu identitas ($label) sebagai bukti Laporan Curiga.',
+          preferFrontCamera: false,
+        );
+      } else {
+        final file = await _picker.pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1600,
+          imageQuality: 85,
+        );
+        if (file != null) {
+          bytes = await file.readAsBytes();
+        }
+      }
+      if (bytes == null || !mounted) return;
+      setState(() => _suspiciousIdPhotoBytes = bytes);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengambil foto identitas: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _submitSuspiciousReport() async {
+    if (_suspiciousIdPhotoBytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Foto ${_currentIdLabel()} wajib diambil sebagai bukti Laporan Curiga',
+          ),
+        ),
+      );
+      return;
+    }
+    if (_suspicionReasonCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Isi alasan tinjau tamu / kecurigaan terlebih dahulu'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _submittingSuspicious = true);
+    try {
+      final reportId =
+          widget.services.suspiciousReportRepository.newReportId();
+      String? facePath;
+      if (_facePhotoBytes != null) {
+        facePath = await widget.services.imageStorageRepository
+            .uploadSuspiciousPhoto(
+          reportId: reportId,
+          fileName: 'foto_wajah',
+          rawBytes: _facePhotoBytes!,
+        );
+      }
+      final idCardPath = await widget.services.imageStorageRepository
+          .uploadSuspiciousPhoto(
+        reportId: reportId,
+        fileName: 'foto_identitas',
+        rawBytes: _suspiciousIdPhotoBytes!,
+      );
+
+      final summary = _buildSuspiciousSummary();
+      await widget.services.suspiciousReportRepository.createReport(
+        forcedId: reportId,
+        visitCategory: _category.value,
+        visitorName: _visitorNameCtrl.text,
+        companyName: _companyNameCtrl.text,
+        phoneNumber: _phoneCtrl.text,
+        personCount: _personCount,
+        vehicleType: _vehicleType,
+        vehiclePlate: _vehiclePlateCtrl.text,
+        hostTarget: _hostTargetCtrl.text,
+        visitPurpose: _purposeCtrl.text,
+        idType: _idType,
+        idTypeOther: _idTypeOtherCtrl.text,
+        suspicionReason: _suspicionReasonCtrl.text,
+        copiedSummary: summary,
+        facePhotoPath: facePath,
+        idCardPhotoPath: idCardPath,
+        officer: widget.currentUser,
+      );
+
+      await Clipboard.setData(ClipboardData(text: summary));
+
+      if (!mounted) return;
+      _resetForm();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Laporan Curiga tersimpan & data otomatis disalin ke clipboard',
+          ),
+        ),
+      );
+      widget.onSaved();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _submittingSuspicious = false);
     }
   }
 
@@ -458,6 +653,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     _participantListCtrl.clear();
     _idTypeOtherCtrl.clear();
     _notesCtrl.clear();
+    _suspicionReasonCtrl.clear();
     setState(() {
       _emergencyCategory = '';
       _vehicleType = 'Tanpa Kendaraan';
@@ -466,11 +662,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
           : IdentityType.ktp;
       _idVerifiedVisually = false;
       _privacyConsent = false;
+      _isSuspiciousReview = false;
       _isCollectiveCard = false;
       _bypassCard = _category == VisitCategory.darurat;
       _selectedCardIds.clear();
       _facePhotoBytes = null;
       _assignmentLetterBytes = null;
+      _suspiciousIdPhotoBytes = null;
       _validation = null;
     });
   }
@@ -529,61 +727,62 @@ class _CheckInScreenState extends State<CheckInScreen> {
               const SizedBox(height: 24),
 
               // Submit bar
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxWidth < 520;
-                  final resetBtn = OutlinedButton(
-                    onPressed: _submitting ? null : _resetForm,
-                    child: const Text('Reset form'),
-                  );
-                  final submitBtn = FilledButton.icon(
-                    onPressed: _submitting ? null : _submit,
-                    style: _category == VisitCategory.darurat
-                        ? FilledButton.styleFrom(
-                            backgroundColor: p.danger,
-                            foregroundColor: Colors.white,
-                          )
-                        : null,
-                    icon: _submitting
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: _category == VisitCategory.darurat
-                                  ? Colors.white
-                                  : p.accentOn,
+              if (!_isSuspiciousReview)
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 520;
+                    final resetBtn = OutlinedButton(
+                      onPressed: _submitting ? null : _resetForm,
+                      child: const Text('Reset form'),
+                    );
+                    final submitBtn = FilledButton.icon(
+                      onPressed: _submitting ? null : _submit,
+                      style: _category == VisitCategory.darurat
+                          ? FilledButton.styleFrom(
+                              backgroundColor: p.danger,
+                              foregroundColor: Colors.white,
+                            )
+                          : null,
+                      icon: _submitting
+                          ? SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _category == VisitCategory.darurat
+                                    ? Colors.white
+                                    : p.accentOn,
+                              ),
+                            )
+                          : Icon(
+                              _category == VisitCategory.darurat
+                                  ? LucideIcons.siren
+                                  : LucideIcons.check,
+                              size: 16,
                             ),
-                          )
-                        : Icon(
-                            _category == VisitCategory.darurat
-                                ? LucideIcons.siren
-                                : LucideIcons.check,
-                            size: 16,
-                          ),
-                    label: Text(_submitLabel),
-                  );
+                      label: Text(_submitLabel),
+                    );
 
-                  if (compact) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    if (compact) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          submitBtn,
+                          const SizedBox(height: 10),
+                          resetBtn,
+                        ],
+                      );
+                    }
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        submitBtn,
-                        const SizedBox(height: 10),
                         resetBtn,
+                        const SizedBox(width: 12),
+                        submitBtn,
                       ],
                     );
-                  }
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      resetBtn,
-                      const SizedBox(width: 12),
-                      submitBtn,
-                    ],
-                  );
-                },
-              ),
+                  },
+                ),
       ],
     );
   }
@@ -1485,37 +1684,384 @@ class _CheckInScreenState extends State<CheckInScreen> {
             },
           ),
           const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(
-              color: p.surfaceSubtle,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: combinedCheckError != null ? p.danger : p.border,
-              ),
+          Text('Validasi Foto & Tinjau Tamu *', style: textTheme.labelMedium),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 560;
+              final validSelected = !_isSuspiciousReview &&
+                  _idVerifiedVisually &&
+                  (_category != VisitCategory.reguler || _privacyConsent);
+              final reviewSelected = _isSuspiciousReview;
+
+              final validCard = InkWell(
+                onTap: _selectValidationPhoto,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: validSelected ? p.accentTint : p.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: combinedCheckError != null && !reviewSelected
+                          ? p.danger
+                          : (validSelected ? p.accent : p.border),
+                      width: validSelected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        LucideIcons.shieldCheck,
+                        size: 18,
+                        color: validSelected ? p.accentInk : p.textMuted,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Validasi Foto',
+                              style: textTheme.bodyMedium?.copyWith(
+                                color:
+                                    validSelected ? p.accentInk : p.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Foto sesuai $shownIdLabel asli & persetujuan pencatatan keamanan (UU PDP, tanpa simpan foto KTP).',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: combinedCheckError != null &&
+                                        !reviewSelected
+                                    ? p.danger
+                                    : (validSelected
+                                        ? p.accentInk
+                                        : p.textSecondary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+
+              final reviewCard = InkWell(
+                onTap: _selectTinjauTamu,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: reviewSelected ? p.dangerTint : p.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: reviewSelected ? p.danger : p.border,
+                      width: reviewSelected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        LucideIcons.triangleAlert,
+                        size: 18,
+                        color: reviewSelected ? p.danger : p.textMuted,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Tinjau Tamu',
+                              style: textTheme.bodyMedium?.copyWith(
+                                color:
+                                    reviewSelected ? p.danger : p.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Foto tidak cocok / mencurigakan — otomatis salin data & foto $shownIdLabel sebagai Laporan Curiga.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: reviewSelected
+                                    ? p.danger
+                                    : p.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    validCard,
+                    const SizedBox(height: 10),
+                    reviewCard,
+                  ],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: validCard),
+                    const SizedBox(width: 12),
+                    Expanded(child: reviewCard),
+                  ],
+                ),
+              );
+            },
+          ),
+          if (combinedCheckError != null && !_isSuspiciousReview) ...[
+            const SizedBox(height: 6),
+            Text(
+              combinedCheckError,
+              style: textTheme.bodySmall?.copyWith(color: p.danger),
             ),
-            child: CheckboxListTile(
-              value: _idVerifiedVisually &&
-                  (_category != VisitCategory.reguler || _privacyConsent),
-              onChanged: (v) => setState(() {
-                final checked = v ?? false;
-                _idVerifiedVisually = checked;
-                _privacyConsent = checked;
-                _validation = null;
-              }),
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                'Apakah foto sama dengan $shownIdLabel *',
-                style:
-                    textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-              ),
-              subtitle: Text(
-                combinedCheckError ??
-                    'Sekaligus persetujuan pengunjung atas pencatatan nama, kontak, dan foto wajah untuk keamanan gedung (UU PDP, tanpa menyimpan foto kartu identitas).',
-                style: textTheme.bodySmall?.copyWith(
-                  color:
-                      combinedCheckError != null ? p.danger : p.textSecondary,
+          ],
+          if (_isSuspiciousReview) ...[
+            const SizedBox(height: 16),
+            _buildSuspiciousReviewPanel(context, shownIdLabel),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuspiciousReviewPanel(
+    BuildContext context,
+    String shownIdLabel,
+  ) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    final copiedText = _buildSuspiciousSummary();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: p.dangerTint,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: p.danger.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.shieldAlert, size: 18, color: p.danger),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Laporan Curiga — Tinjau Tamu',
+                  style: textTheme.titleSmall?.copyWith(
+                    color: p.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
+              TextButton(
+                onPressed: _selectValidationPhoto,
+                child: const Text('Batal'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Data tamu di atas otomatis disalin. Ambil foto $shownIdLabel sebagai bukti Laporan Curiga untuk ditinjau Supervisor / Admin.',
+            style: textTheme.bodySmall?.copyWith(color: p.textPrimary),
+          ),
+          const SizedBox(height: 12),
+
+          // Auto-copied visitor summary preview
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: p.borderStrong),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(LucideIcons.copyCheck, size: 15, color: p.accentInk),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Data Tersalin Otomatis',
+                        style: textTheme.labelMedium?.copyWith(
+                          color: p.accentInk,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _copySuspiciousSummary(silent: false),
+                      icon: const Icon(LucideIcons.copy, size: 14),
+                      label: const Text('Salin Data'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SelectableText(
+                  copiedText,
+                  style: AppTheme.mono(color: p.textSecondary, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Foto KTP / Identitas untuk Laporan Curiga
+          Text(
+            'Foto $shownIdLabel (Bukti Laporan Curiga) *',
+            style: textTheme.labelMedium?.copyWith(color: p.textPrimary),
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 480;
+              final idPreview = Container(
+                width: compact ? 120 : 140,
+                height: 88,
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: _suspiciousIdPhotoBytes == null
+                        ? p.danger
+                        : p.borderStrong,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: _suspiciousIdPhotoBytes != null
+                    ? Image.memory(_suspiciousIdPhotoBytes!, fit: BoxFit.cover)
+                    : Center(
+                        child: Icon(
+                          LucideIcons.idCard,
+                          size: 26,
+                          color: p.danger,
+                        ),
+                      ),
+              );
+              final idButtons = Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () =>
+                        _captureSuspiciousIdPhoto(preferCamera: true),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: p.danger,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(LucideIcons.camera, size: 15),
+                    label: Text(
+                      _suspiciousIdPhotoBytes == null
+                          ? 'Ambil Foto $shownIdLabel'
+                          : 'Foto Ulang $shownIdLabel',
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _captureSuspiciousIdPhoto(preferCamera: false),
+                    icon: const Icon(LucideIcons.image, size: 15),
+                    label: const Text('Dari File'),
+                  ),
+                ],
+              );
+
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    idPreview,
+                    const SizedBox(height: 10),
+                    idButtons,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  idPreview,
+                  const SizedBox(width: 14),
+                  Expanded(child: idButtons),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 14),
+
+          Text(
+            'Alasan Tinjau Tamu / Kecurigaan *',
+            style: textTheme.labelMedium?.copyWith(color: p.textPrimary),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _suspicionPresets.map((preset) {
+              return ActionChip(
+                label: Text(preset),
+                onPressed: () =>
+                    setState(() => _suspicionReasonCtrl.text = preset),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _suspicionReasonCtrl,
+            maxLines: 2,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Jelaskan temuan / kecurigaan petugas *',
+              hintText:
+                  'Contoh: Wajah di foto KTP berbeda jauh dengan tamu yang datang',
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed:
+                  _submittingSuspicious ? null : _submitSuspiciousReport,
+              style: FilledButton.styleFrom(
+                backgroundColor: p.danger,
+                foregroundColor: Colors.white,
+              ),
+              icon: _submittingSuspicious
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(LucideIcons.shieldAlert, size: 16),
+              label: const Text('Kirim Laporan Curiga & Salin Data'),
             ),
           ),
         ],

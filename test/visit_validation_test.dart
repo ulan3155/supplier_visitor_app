@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supplier_visitor_app/core/utils/date_formatters.dart';
 import 'package:supplier_visitor_app/models/identity_type.dart';
+import 'package:supplier_visitor_app/models/suspicious_report.dart';
 import 'package:supplier_visitor_app/models/visit.dart';
 
 void main() {
@@ -169,6 +170,30 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+
+  group('SuspiciousReport', () {
+    test('builds complete auto-copied summary text for Tinjau Tamu', () {
+      final summary = SuspiciousReport.buildCopiedSummary(
+        categoryLabel: 'Perorangan',
+        visitorName: 'Budi Santoso',
+        companyName: 'PT X',
+        phoneNumber: '08123456789',
+        personCount: 1,
+        vehicleType: 'Motor',
+        vehiclePlate: 'b 1234 xyz',
+        hostTarget: 'HRD',
+        visitPurpose: 'Interview',
+        idLabel: 'KTP',
+        suspicionReason: 'Foto tidak cocok dengan KTP',
+        officerName: 'Petugas Andi',
+      );
+      expect(summary, contains('[LAPORAN CURIGA / TINJAU TAMU - POSGATE]'));
+      expect(summary, contains('Budi Santoso'));
+      expect(summary, contains('Motor · B 1234 XYZ'));
+      expect(summary, contains('Foto tidak cocok dengan KTP'));
+      expect(summary, contains('Petugas Andi'));
     });
   });
 }
