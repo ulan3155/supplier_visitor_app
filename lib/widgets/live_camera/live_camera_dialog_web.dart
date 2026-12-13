@@ -179,13 +179,16 @@ class _WebLiveCameraModalState extends State<_WebLiveCameraModal> {
       // Now that permission is granted, enumerate all cameras with real labels.
       final rawDevices = await mediaDevices.enumerateDevices().toDart;
       final cameras = <CameraDeviceInfo>[];
+      final seenIds = <String>{};
       var camIdx = 1;
       for (final d in rawDevices.toDart) {
         if (d.kind == 'videoinput') {
+          final id = d.deviceId.trim();
+          if (id.isEmpty || !seenIds.add(id)) continue;
           final label = d.label.trim().isNotEmpty
               ? d.label.trim()
               : 'Kamera $camIdx';
-          cameras.add(CameraDeviceInfo(deviceId: d.deviceId, label: label));
+          cameras.add(CameraDeviceInfo(deviceId: id, label: label));
           camIdx++;
         }
       }
@@ -194,10 +197,14 @@ class _WebLiveCameraModalState extends State<_WebLiveCameraModal> {
       String? activeId = targetId;
       final videoTracks = stream.getVideoTracks().toDart;
       if (videoTracks.isNotEmpty) {
-        final settings = videoTracks.first.getSettings();
-        final trackDeviceId = settings.deviceId;
-        if (trackDeviceId.isNotEmpty) {
-          activeId = trackDeviceId;
+        try {
+          final settings = videoTracks.first.getSettings();
+          final trackDeviceId = settings.deviceId.trim();
+          if (trackDeviceId.isNotEmpty) {
+            activeId = trackDeviceId;
+          }
+        } catch (_) {
+          // Some browsers omit deviceId on MediaTrackSettings.
         }
       }
       if (activeId == null ||
@@ -346,6 +353,8 @@ class _WebLiveCameraModalState extends State<_WebLiveCameraModal> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      key: ValueKey('cam-${_devices.length}-$_selectedDeviceId'),
+                      isExpanded: true,
                       initialValue: _devices.any(
                               (d) => d.deviceId == _selectedDeviceId)
                           ? _selectedDeviceId
