@@ -63,6 +63,10 @@ rules_version = '2';
 //   - checkOutNotes: string (required key, 0..500 chars; '' when 'dipinjam')
 //   - notes: string (required key, 0..500 chars)
 //   - updatedAt: timestamp (required)
+//   (Note: legacy pre-migration documents may omit newer 3-mode fields or retain
+//    older photo/item keys; `create` strictly requires the full 36-field schema,
+//    while `update` safely supports check-out transitions and admin metadata
+//    corrections on both new and legacy documents without relaxing field validation.)
 //
 // Collection: settings
 // Document ID: pos_config (only allowed document ID)
@@ -101,6 +105,9 @@ rules_version = '2';
 //   - updatedAt: timestamp (required)
 //   - createdByUid: string (required, immutable, 1..128 chars, == auth.uid on create)
 //   - updatedByUid: string (required, 1..128 chars, == auth.uid)
+//   (Note: legacy documents created before `idType`/`idTypeOther` were introduced
+//    are supported during operational updates; `create` and admin full updates
+//    strictly enforce the complete 25-field schema.)
 //
 // ===============================================================
 
@@ -180,6 +187,15 @@ service cloud.firestore {
 
     function isValidVisitCategory(value) {
       return value is string && value in ['reguler', 'instansi', 'darurat'];
+    }
+
+    function hasStoredVisitorCard(data) {
+      return (('visitorCardId' in data) &&
+          data.visitorCardId is string &&
+          data.visitorCardId.size() > 0) ||
+        (('visitorCardIds' in data) &&
+          data.visitorCardIds is list &&
+          data.visitorCardIds.size() > 0);
     }
 
     // ===============================================================
@@ -352,6 +368,56 @@ service cloud.firestore {
         );
     }
 
+    // Strict check-out transition validator (works for both 36-field and legacy visits)
+    function isValidVisitCheckOutUpdate(data, prev) {
+      let allowedChangedFields = [
+        'status',
+        'checkOutAt',
+        'checkOutOfficerId',
+        'checkOutOfficerName',
+        'cardReturned',
+        'checkOutNotes',
+        'updatedAt'
+      ];
+      return prev.status == 'dipinjam' &&
+        data.status == 'selesai' &&
+        data.diff(prev).affectedKeys().hasOnly(allowedChangedFields) &&
+        data.diff(prev).removedKeys().size() == 0 &&
+        data.checkOutAt is timestamp &&
+        isValidString(data.checkOutOfficerId, 1, 128) &&
+        data.checkOutOfficerId == request.auth.uid &&
+        isValidString(data.checkOutOfficerName, 1, 100) &&
+        data.cardReturned is bool &&
+        data.cardReturned == hasStoredVisitorCard(prev) &&
+        isValidString(data.checkOutNotes, 0, 500) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Strict admin metadata correction validator (supports legacy visits without
+    // requiring 3-mode creation fields, while strictly bounding all editable keys)
+    function isValidVisitAdminCorrection(data, prev) {
+      let editableFields = [
+        'visitorName',
+        'companyName',
+        'phoneNumber',
+        'visitPurpose',
+        'hostTarget',
+        'vehiclePlate',
+        'notes',
+        'updatedAt'
+      ];
+      return data.diff(prev).affectedKeys().hasOnly(editableFields) &&
+        data.diff(prev).removedKeys().size() == 0 &&
+        isValidString(data.visitorName, 1, 120) &&
+        isValidString(data.companyName, 0, 150) &&
+        isValidString(data.phoneNumber, 0, 30) &&
+        isValidString(data.visitPurpose, 1, 200) &&
+        isValidString(data.hostTarget, 1, 150) &&
+        isValidString(data.vehiclePlate, 0, 30) &&
+        isValidString(data.notes, 0, 500) &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidPosConfig(data) {
       let allowedFields = [
         'overstayHours',
@@ -428,6 +494,42 @@ service cloud.firestore {
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         isValidString(data.createdByUid, 1, 128) &&
+        isValidString(data.updatedByUid, 1, 128) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    // Strict operational & short-term field update validator for Master Visitors
+    // (supports both current 25-field docs and legacy docs missing idType/idTypeOther)
+    function isValidVisitorOperationalUpdate(data, prev) {
+      let allowedChangedFields = [
+        'activePhone',
+        'vehicleType',
+        'vehicleBrandModel',
+        'vehiclePlate',
+        'knownPlates',
+        'plateShortTermPhotoPath',
+        'vehicleShortTermPhotoPath',
+        'shortTermUpdatedAt',
+        'visitCount',
+        'lastVisitAt',
+        'notes',
+        'updatedAt',
+        'updatedByUid'
+      ];
+      return data.diff(prev).affectedKeys().hasOnly(allowedChangedFields) &&
+        data.diff(prev).removedKeys().size() == 0 &&
+        isValidString(data.activePhone, 6, 30) &&
+        (!('vehicleType' in data) || isValidString(data.vehicleType, 0, 40)) &&
+        (!('vehicleBrandModel' in data) || isValidString(data.vehicleBrandModel, 0, 80)) &&
+        (!('vehiclePlate' in data) || isValidString(data.vehiclePlate, 0, 30)) &&
+        (!('knownPlates' in data) || (data.knownPlates is list && data.knownPlates.size() <= 20)) &&
+        (!('plateShortTermPhotoPath' in data) || isValidNullablePhotoPath(data.plateShortTermPhotoPath, 300)) &&
+        (!('vehicleShortTermPhotoPath' in data) || isValidNullablePhotoPath(data.vehicleShortTermPhotoPath, 300)) &&
+        (!('shortTermUpdatedAt' in data) || data.shortTermUpdatedAt == null || data.shortTermUpdatedAt is timestamp) &&
+        (!('visitCount' in data) || (data.visitCount is number && data.visitCount >= 0)) &&
+        (!('lastVisitAt' in data) || data.lastVisitAt == null || data.lastVisitAt is timestamp) &&
+        (!('notes' in data) || isValidString(data.notes, 0, 500)) &&
+        data.updatedAt is timestamp &&
         isValidString(data.updatedByUid, 1, 128) &&
         data.updatedByUid == request.auth.uid;
     }
@@ -532,27 +634,14 @@ service cloud.firestore {
         request.resource.data.checkOutNotes == '' &&
         request.resource.data.checkInOfficerId == request.auth.uid;
 
-      allow update: if isValidVisit(request.resource.data) &&
-        areImmutableFieldsUnchanged(['checkInAt', 'checkInOfficerId']) && (
-        // Security check-out transition: 'dipinjam' -> 'selesai'
+      allow update: if areImmutableFieldsUnchanged(['checkInAt', 'checkInOfficerId']) && (
+        // Security check-out transition: 'dipinjam' -> 'selesai' (new & legacy visits)
         (isActiveUser() &&
-          resource.data.status == 'dipinjam' &&
-          request.resource.data.status == 'selesai' &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'status',
-            'checkOutAt',
-            'checkOutOfficerId',
-            'checkOutOfficerName',
-            'cardReturned',
-            'checkOutNotes',
-            'updatedAt'
-          ]) &&
-          request.resource.data.checkOutAt is timestamp &&
-          request.resource.data.checkOutOfficerId == request.auth.uid &&
-          isValidString(request.resource.data.checkOutOfficerName, 1, 100) &&
-          request.resource.data.cardReturned == (resource.data.visitorCardId.size() > 0)) ||
-        // Admin data correction (checkInAt & checkInOfficerId remain immutable)
-        isAdmin()
+          isValidVisitCheckOutUpdate(request.resource.data, resource.data)) ||
+        // Admin data correction (full 36-field schema OR bounded metadata edits on legacy visits)
+        (isAdmin() &&
+          (isValidVisit(request.resource.data) ||
+            isValidVisitAdminCorrection(request.resource.data, resource.data)))
       );
 
       allow delete: if isAdmin();
@@ -585,28 +674,14 @@ service cloud.firestore {
           (request.resource.data.status == 'aktif' &&
             request.resource.data.isVerified == false));
 
-      allow update: if isValidVisitorProfile(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt', 'createdByUid']) &&
+      allow update: if areImmutableFieldsUnchanged(['createdAt', 'createdByUid']) &&
         request.resource.data.updatedByUid == request.auth.uid && (
-        // Admin may update any mutable field
-        isAdmin() ||
-        // Active security officer may only update short-term & operational fields
+        // Admin full-schema update (requires complete 25-field VisitorProfile)
+        (isAdmin() && isValidVisitorProfile(request.resource.data)) ||
+        // Active security officer (or admin) updating operational & short-term fields
+        // (supports both current 25-field docs and legacy docs missing idType/idTypeOther)
         (isActiveUser() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'activePhone',
-            'vehicleType',
-            'vehicleBrandModel',
-            'vehiclePlate',
-            'knownPlates',
-            'plateShortTermPhotoPath',
-            'vehicleShortTermPhotoPath',
-            'shortTermUpdatedAt',
-            'visitCount',
-            'lastVisitAt',
-            'notes',
-            'updatedAt',
-            'updatedByUid'
-          ]))
+          isValidVisitorOperationalUpdate(request.resource.data, resource.data))
       );
 
       allow delete: if isAdmin();
