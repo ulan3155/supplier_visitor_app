@@ -22,28 +22,31 @@ class PosPageLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scrollView = SingleChildScrollView(
-      controller: scrollController,
-      physics: onRefresh != null
-          ? const AlwaysScrollableScrollPhysics()
-          : null,
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1400),
-          child: SizedBox(
-            width: double.infinity,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PosPageHeader(
-                  title: title,
-                  subtitle: subtitle,
-                  actions: actions,
-                ),
-                const SizedBox(height: 20),
-                ...children,
-              ],
+    final scrollView = SizedBox.expand(
+      child: SingleChildScrollView(
+        controller: scrollController,
+        physics: onRefresh != null
+            ? const AlwaysScrollableScrollPhysics()
+            : null,
+        padding: const EdgeInsets.all(24),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1400),
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PosPageHeader(
+                    title: title,
+                    subtitle: subtitle,
+                    actions: actions,
+                  ),
+                  const SizedBox(height: 20),
+                  ...children,
+                ],
+              ),
             ),
           ),
         ),

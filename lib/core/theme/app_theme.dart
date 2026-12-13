@@ -78,7 +78,7 @@ class PosPalette extends ThemeExtension<PosPalette> {
     borderStrong: Color(0x26FFFFFF),
     textPrimary: Color(0xFFF1F3F5),
     textSecondary: Color(0xFFA3ABB5),
-    textMuted: Color(0xFF6E7782),
+    textMuted: Color(0xFF8B949E),
     accent: Color(0xFFF59E0B),
     accentOn: Color(0xFF0E1012),
     accentTint: Color(0x24F59E0B),
@@ -533,20 +533,25 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         showCheckmark: false,
-        backgroundColor: p.surface,
+        backgroundColor: p.surfaceSubtle,
         selectedColor: p.accentTint,
         surfaceTintColor: Colors.transparent,
-        labelStyle: WidgetStateTextStyle.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return textTheme.labelMedium!.copyWith(
-            color: selected ? p.accentInk : p.textPrimary,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-          );
-        }),
+        labelStyle: textTheme.labelMedium!.copyWith(
+          fontWeight: FontWeight.w500,
+          color: WidgetStateColor.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) return p.textMuted;
+            if (states.contains(WidgetState.selected)) return p.accentInk;
+            return p.textPrimary;
+          }),
+        ),
+        secondaryLabelStyle: textTheme.labelMedium!.copyWith(
+          fontWeight: FontWeight.w600,
+          color: p.accentInk,
+        ),
         side: WidgetStateBorderSide.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return BorderSide(
-            color: selected ? p.accent : p.border,
+            color: selected ? p.accent : p.borderStrong,
             width: selected ? 1.2 : 1,
           );
         }),

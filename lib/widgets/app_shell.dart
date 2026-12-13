@@ -136,6 +136,7 @@ class _AppShellState extends State<AppShell> {
                 if (isDesktop) {
                   return Scaffold(
                     body: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _buildSidebar(
                           context,
