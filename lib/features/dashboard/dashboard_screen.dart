@@ -193,21 +193,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     borderRadius: BorderRadius.circular(AppTheme.radiusCard),
                     border: Border.all(color: p.warning.withValues(alpha: 0.3)),
                   ),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(LucideIcons.creditCard, size: 18, color: p.accentInk),
-                      Text(
-                        'Master Kartu VISITOR belum diinisialisasi. Buat daftar VIS-01 s/d VIS-20 sebelum check-in.',
-                        style: textTheme.bodyMedium?.copyWith(color: p.accentInk),
-                      ),
-                      if (widget.currentUser.isAdmin)
-                        OutlinedButton(
-                          onPressed: widget.onOpenCards,
-                          child: const Text('Buka Master Kartu'),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Master Kartu VISITOR belum diinisialisasi. Buat daftar VIS-01 s/d VIS-20 sebelum check-in.',
+                              style: textTheme.bodyMedium
+                                  ?.copyWith(color: p.accentInk),
+                            ),
+                            if (widget.currentUser.isAdmin) ...[
+                              const SizedBox(height: 10),
+                              OutlinedButton(
+                                onPressed: widget.onOpenCards,
+                                child: const Text('Buka Master Kartu'),
+                              ),
+                            ],
+                          ],
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -470,8 +479,9 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final compact = MediaQuery.sizeOf(context).width < 480;
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(compact ? 14 : 20),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(AppTheme.radiusCard),
@@ -488,7 +498,7 @@ class _StatCard extends StatelessWidget {
             value,
             style: AppTheme.mono(
               color: valueColor ?? p.textPrimary,
-              fontSize: 28,
+              fontSize: compact ? 24 : 28,
               fontWeight: FontWeight.w600,
             ),
           ),

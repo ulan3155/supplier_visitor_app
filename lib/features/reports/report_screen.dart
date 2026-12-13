@@ -236,22 +236,22 @@ class _ReportScreenState extends State<ReportScreen> {
               const SizedBox(height: 20),
 
               // Moment 2: Official document preview sheet
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-                  border: Border.all(color: p.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              Builder(
+                builder: (context) {
+                  final compact = MediaQuery.sizeOf(context).width < 600;
+                  return Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(compact ? 16 : 24),
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
+                        if (compact)
+                          Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
@@ -263,29 +263,62 @@ class _ReportScreenState extends State<ReportScreen> {
                                 widget.settings.siteLocation,
                                 style: textTheme.bodySmall,
                               ),
+                              const SizedBox(height: 10),
+                              Text(
+                                'Total: ${rows.length} kunjungan',
+                                style: AppTheme.mono(
+                                  color: p.textPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Dipinjam $activeCount · Selesai $doneCount · Overstay $overstayCount',
+                                style: textTheme.labelSmall,
+                              ),
+                            ],
+                          )
+                        else
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      widget.settings.companyDisplayName,
+                                      style: textTheme.titleLarge,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      widget.settings.siteLocation,
+                                      style: textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    'Total: ${rows.length} kunjungan',
+                                    style: AppTheme.mono(
+                                      color: p.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Dipinjam $activeCount · Selesai $doneCount · Overstay $overstayCount',
+                                    style: textTheme.labelSmall,
+                                  ),
+                                ],
+                              ),
                             ],
                           ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              'Total: ${rows.length} kunjungan',
-                              style: AppTheme.mono(
-                                color: p.textPrimary,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Dipinjam $activeCount · Selesai $doneCount · Overstay $overstayCount',
-                              style: textTheme.labelSmall,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
                     const SizedBox(height: 12),
                     Container(height: 2, color: p.accent),
                     const SizedBox(height: 16),
@@ -413,7 +446,9 @@ class _ReportScreenState extends State<ReportScreen> {
                         ),
                       ),
                   ],
-                ),
+                    ),
+                  );
+                },
               ),
       ],
     );

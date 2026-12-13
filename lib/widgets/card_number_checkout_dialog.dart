@@ -85,12 +85,14 @@ class _CardNumberCheckoutDialogState extends State<CardNumberCheckoutDialog> {
     final textTheme = Theme.of(context).textTheme;
     final options = _activeCardOptions;
 
+    final compact = MediaQuery.sizeOf(context).width < 480;
+
     return Dialog(
-      insetPadding: const EdgeInsets.all(20),
+      insetPadding: EdgeInsets.all(compact ? 12 : 20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(compact ? 16 : 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,20 +170,24 @@ class _CardNumberCheckoutDialogState extends State<CardNumberCheckoutDialog> {
                 onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Batal'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed: _submit,
-                    icon: const Icon(LucideIcons.logOut, size: 15),
-                    label: const Text('Lanjut Check-Out'),
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Batal'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: _submit,
+                      icon: const Icon(LucideIcons.logOut, size: 15),
+                      label: const Text('Lanjut Check-Out'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

@@ -22,13 +22,14 @@ class PosPageLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
     final scrollView = SizedBox.expand(
       child: SingleChildScrollView(
         controller: scrollController,
         physics: onRefresh != null
             ? const AlwaysScrollableScrollPhysics()
             : null,
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -43,7 +44,7 @@ class PosPageLayout extends StatelessWidget {
                     subtitle: subtitle,
                     actions: actions,
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: isMobile ? 16 : 20),
                   ...children,
                 ],
               ),

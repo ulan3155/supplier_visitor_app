@@ -191,27 +191,36 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
       children: [
 
               // Search & Filter Bar
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 300,
-                    child: TextField(
-                      onChanged: (v) => setState(() => _query = v),
-                      decoration: const InputDecoration(
-                        hintText: 'Cari no. kartu VIS-01, nama, instansi, PIC',
-                        prefixIcon: Icon(LucideIcons.search, size: 16),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 560;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: compact ? double.infinity : 300,
+                        child: TextField(
+                          onChanged: (v) => setState(() => _query = v),
+                          decoration: const InputDecoration(
+                            hintText:
+                                'Cari no. kartu VIS-01, nama, instansi, PIC',
+                            prefixIcon: Icon(LucideIcons.search, size: 16),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  _chip('Semua (${activeVisits.length})', _CheckOutFilter.all),
-                  _chip('Perorangan', _CheckOutFilter.reguler),
-                  _chip('Rombongan', _CheckOutFilter.instansi),
-                  _chip('Darurat', _CheckOutFilter.darurat),
-                  _chip('Overstay', _CheckOutFilter.overstay),
-                ],
+                      _chip(
+                        'Semua (${activeVisits.length})',
+                        _CheckOutFilter.all,
+                      ),
+                      _chip('Perorangan', _CheckOutFilter.reguler),
+                      _chip('Rombongan', _CheckOutFilter.instansi),
+                      _chip('Darurat', _CheckOutFilter.darurat),
+                      _chip('Overstay', _CheckOutFilter.overstay),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 16),
 

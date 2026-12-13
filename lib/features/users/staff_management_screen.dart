@@ -288,22 +288,36 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            AppConfig.hasSupabaseConfig
-                                ? 'Backend aktif: Firebase Auth + ${AppConfig.isSupabaseDbActive ? "Supabase Postgres" : "Cloud Firestore"} + Supabase Storage'
-                                : 'Backend aktif: Firebase Auth + Cloud Firestore (Supabase Storage siap dihubungkan via --dart-define)',
-                            style: textTheme.labelSmall,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        FilledButton(
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final backendText = Text(
+                          AppConfig.hasSupabaseConfig
+                              ? 'Backend aktif: Firebase Auth + ${AppConfig.isSupabaseDbActive ? "Supabase Postgres" : "Cloud Firestore"} + Supabase Storage'
+                              : 'Backend aktif: Firebase Auth + Cloud Firestore (Supabase Storage siap dihubungkan via --dart-define)',
+                          style: textTheme.labelSmall,
+                        );
+                        final saveBtn = FilledButton(
                           onPressed: _savingSettings ? null : _savePosSettings,
                           child: const Text('Simpan pengaturan'),
-                        ),
-                      ],
+                        );
+                        if (constraints.maxWidth < 520) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              backendText,
+                              const SizedBox(height: 12),
+                              saveBtn,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: backendText),
+                            const SizedBox(width: 12),
+                            saveBtn,
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -339,84 +353,121 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                         return Column(
                           children: [
                             if (i > 0) const Divider(),
-                            ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 6,
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
                               ),
-                              title: Row(
-                                children: [
-                                  Text(
-                                    member.name,
-                                    style: textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  if (isSelf) ...[
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '(Anda)',
-                                      style: textTheme.labelSmall,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              subtitle: Text(
-                                '${member.email} · ${member.role.label}',
-                                style: textTheme.bodySmall,
-                              ),
-                              trailing: Wrap(
-                                spacing: 8,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  StatusLabel(
-                                    label: member.isActive ? 'Aktif' : 'Nonaktif',
-                                    tone: member.isActive
-                                        ? BadgeTone.completed
-                                        : BadgeTone.neutral,
-                                  ),
-                                  if (!isSelf) ...[
-                                    OutlinedButton(
-                                      onPressed: () => widget
-                                          .services.authRepository
-                                          .updateStaff(
-                                        uid: member.uid,
-                                        name: member.name,
-                                        role: member.isAdmin
-                                            ? UserRole.security
-                                            : UserRole.admin,
-                                        isActive: member.isActive,
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final compact = constraints.maxWidth < 600;
+                                  final userInfo = Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 8,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            member.name,
+                                            style: textTheme.bodyMedium?.copyWith(
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          if (isSelf)
+                                            Text(
+                                              '(Anda)',
+                                              style: textTheme.labelSmall,
+                                            ),
+                                        ],
                                       ),
-                                      child: Text(
-                                        member.isAdmin
-                                            ? 'Jadikan Security'
-                                            : 'Jadikan Admin',
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${member.email} · ${member.role.label}',
+                                        style: textTheme.bodySmall,
                                       ),
-                                    ),
-                                    IconButton(
-                                      onPressed: () => widget
-                                          .services.authRepository
-                                          .updateStaff(
-                                        uid: member.uid,
-                                        name: member.name,
-                                        role: member.role,
-                                        isActive: !member.isActive,
+                                    ],
+                                  );
+
+                                  final actions = Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      StatusLabel(
+                                        label: member.isActive
+                                            ? 'Aktif'
+                                            : 'Nonaktif',
+                                        tone: member.isActive
+                                            ? BadgeTone.completed
+                                            : BadgeTone.neutral,
                                       ),
-                                      icon: Icon(
-                                        member.isActive
-                                            ? LucideIcons.userX
-                                            : LucideIcons.userCheck,
-                                        size: 16,
-                                        color: member.isActive
-                                            ? p.danger
-                                            : p.success,
-                                      ),
-                                      tooltip: member.isActive
-                                          ? 'Nonaktifkan akun'
-                                          : 'Aktifkan akun',
-                                    ),
-                                  ],
-                                ],
+                                      if (!isSelf) ...[
+                                        OutlinedButton(
+                                          onPressed: () => widget
+                                              .services.authRepository
+                                              .updateStaff(
+                                            uid: member.uid,
+                                            name: member.name,
+                                            role: member.isAdmin
+                                                ? UserRole.security
+                                                : UserRole.admin,
+                                            isActive: member.isActive,
+                                          ),
+                                          child: Text(
+                                            member.isAdmin
+                                                ? 'Jadikan Security'
+                                                : 'Jadikan Admin',
+                                          ),
+                                        ),
+                                        IconButton(
+                                          onPressed: () => widget
+                                              .services.authRepository
+                                              .updateStaff(
+                                            uid: member.uid,
+                                            name: member.name,
+                                            role: member.role,
+                                            isActive: !member.isActive,
+                                          ),
+                                          icon: Icon(
+                                            member.isActive
+                                                ? LucideIcons.userX
+                                                : LucideIcons.userCheck,
+                                            size: 16,
+                                            color: member.isActive
+                                                ? p.danger
+                                                : p.success,
+                                          ),
+                                          tooltip: member.isActive
+                                              ? 'Nonaktifkan akun'
+                                              : 'Aktifkan akun',
+                                        ),
+                                      ],
+                                    ],
+                                  );
+
+                                  if (compact) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        userInfo,
+                                        const SizedBox(height: 10),
+                                        actions,
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    children: [
+                                      Expanded(child: userInfo),
+                                      const SizedBox(width: 12),
+                                      actions,
+                                    ],
+                                  );
+                                },
                               ),
                             ),
                           ],

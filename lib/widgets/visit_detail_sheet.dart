@@ -268,28 +268,39 @@ class VisitDetailSheet extends StatelessWidget {
         ('Surat Tugas / SPK', visit.assignmentLetterPhotoPath!),
     ];
 
+    final compact = MediaQuery.sizeOf(context).width < 480;
+
     return Dialog(
-      insetPadding: const EdgeInsets.all(20),
+      insetPadding: EdgeInsets.all(compact ? 12 : 20),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
+        constraints: BoxConstraints(
+          maxWidth: 560,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 16, 16),
+              padding: EdgeInsets.fromLTRB(
+                compact ? 16 : 24,
+                compact ? 14 : 20,
+                compact ? 10 : 16,
+                compact ? 12 : 16,
+              ),
               child: Row(
                 children: [
                   VisitorCardBadge(
                     cardNumber: visit.displayCardTag,
                     tone: tone,
-                    large: true,
+                    large: !compact,
                   ),
-                  const SizedBox(width: 12),
-                  StatusLabel(
-                    label: overstay ? 'Overstay' : visit.activeStatusLabel,
-                    tone: tone,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: StatusLabel(
+                      label: overstay ? 'Overstay' : visit.activeStatusLabel,
+                      tone: tone,
+                    ),
                   ),
-                  const Spacer(),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(LucideIcons.x, size: 18),
@@ -300,7 +311,7 @@ class VisitDetailSheet extends StatelessWidget {
             const Divider(),
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(compact ? 16 : 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -420,39 +431,58 @@ class VisitDetailSheet extends StatelessWidget {
             ),
             const Divider(),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              child: Row(
-                children: [
-                  if (currentUser.isAdmin) ...[
-                    OutlinedButton.icon(
-                      onPressed: () => _handleEdit(context),
-                      icon: const Icon(LucideIcons.pencil, size: 15),
-                      label: const Text('Edit'),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      onPressed: () => _handleDelete(context),
-                      icon: Icon(LucideIcons.trash2, size: 18, color: p.danger),
-                      tooltip: 'Hapus kunjungan',
-                    ),
-                  ],
-                  const Spacer(),
-                  if (visit.isActive)
-                    FilledButton.icon(
-                      onPressed: () => _handleCheckOut(context),
-                      icon: const Icon(LucideIcons.check, size: 16),
-                      label: Text(
-                        visit.hasVisitorCard
-                            ? 'Selesai (Kartu Kembali)'
-                            : 'Tandai Selesai / Keluar',
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 16 : 20,
+                vertical: 14,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (currentUser.isAdmin)
+                      Wrap(
+                        spacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => _handleEdit(context),
+                            icon: const Icon(LucideIcons.pencil, size: 15),
+                            label: const Text('Edit'),
+                          ),
+                          IconButton(
+                            onPressed: () => _handleDelete(context),
+                            icon: Icon(
+                              LucideIcons.trash2,
+                              size: 18,
+                              color: p.danger,
+                            ),
+                            tooltip: 'Hapus kunjungan',
+                          ),
+                        ],
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (visit.isActive)
+                      FilledButton.icon(
+                        onPressed: () => _handleCheckOut(context),
+                        icon: const Icon(LucideIcons.check, size: 16),
+                        label: Text(
+                          visit.hasVisitorCard
+                              ? 'Selesai (Kartu Kembali)'
+                              : 'Tandai Selesai / Keluar',
+                        ),
+                      )
+                    else
+                      OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Tutup'),
                       ),
-                    )
-                  else
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Tutup'),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -464,8 +494,9 @@ class VisitDetailSheet extends StatelessWidget {
   Widget _infoGrid(BuildContext context, List<(String, String)> rows) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final compact = MediaQuery.sizeOf(context).width < 440;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(compact ? 12 : 16),
       decoration: BoxDecoration(
         color: p.surfaceSubtle,
         borderRadius: BorderRadius.circular(10),
@@ -480,12 +511,13 @@ class VisitDetailSheet extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 124,
+                  width: compact ? 100 : 124,
                   child: Text(
                     item.$1,
                     style: textTheme.bodySmall?.copyWith(color: p.textMuted),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     item.$2,

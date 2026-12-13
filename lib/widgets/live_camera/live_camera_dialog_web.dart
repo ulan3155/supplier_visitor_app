@@ -316,13 +316,52 @@ class _WebLiveCameraModalState extends State<_WebLiveCameraModal> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final compact = MediaQuery.sizeOf(context).width < 520;
+
+    final deviceSelector = DropdownButtonFormField<String>(
+      key: ValueKey('cam-${_devices.length}-$_selectedDeviceId'),
+      isExpanded: true,
+      initialValue: _devices.any((d) => d.deviceId == _selectedDeviceId)
+          ? _selectedDeviceId
+          : null,
+      decoration: const InputDecoration(
+        labelText: 'Perangkat kamera terdeteksi',
+        prefixIcon: Icon(LucideIcons.video, size: 16),
+      ),
+      hint: Text(
+        _loading ? 'Mendeteksi kamera...' : 'Belum ada kamera terdeteksi',
+      ),
+      items: _devices
+          .map(
+            (cam) => DropdownMenuItem<String>(
+              value: cam.deviceId,
+              child: Text(cam.label, overflow: TextOverflow.ellipsis),
+            ),
+          )
+          .toList(),
+      onChanged: _loading
+          ? null
+          : (val) {
+              if (val != null) {
+                setState(() => _selectedDeviceId = val);
+                _initCamera(overrideDeviceId: val);
+              }
+            },
+    );
+
+    final detectButton = OutlinedButton.icon(
+      onPressed:
+          _loading ? null : () => _initCamera(overrideDeviceId: _selectedDeviceId),
+      icon: const Icon(LucideIcons.refreshCw, size: 15),
+      label: const Text('Deteksi'),
+    );
 
     return Dialog(
-      insetPadding: const EdgeInsets.all(20),
+      insetPadding: EdgeInsets.all(compact ? 12 : 20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(compact ? 16 : 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,61 +388,23 @@ class _WebLiveCameraModalState extends State<_WebLiveCameraModal> {
               const SizedBox(height: 14),
 
               // Device selector + refresh
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: ValueKey('cam-${_devices.length}-$_selectedDeviceId'),
-                      isExpanded: true,
-                      initialValue: _devices.any(
-                              (d) => d.deviceId == _selectedDeviceId)
-                          ? _selectedDeviceId
-                          : null,
-                      decoration: const InputDecoration(
-                        labelText: 'Perangkat kamera terdeteksi',
-                        prefixIcon: Icon(LucideIcons.video, size: 16),
-                      ),
-                      hint: Text(
-                        _loading
-                            ? 'Mendeteksi kamera...'
-                            : 'Belum ada kamera terdeteksi',
-                      ),
-                      items: _devices
-                          .map(
-                            (cam) => DropdownMenuItem<String>(
-                              value: cam.deviceId,
-                              child: Text(
-                                cam.label,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: _loading
-                          ? null
-                          : (val) {
-                              if (val != null) {
-                                setState(() => _selectedDeviceId = val);
-                                _initCamera(overrideDeviceId: val);
-                              }
-                            },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: _loading
-                        ? null
-                        : () => _initCamera(overrideDeviceId: _selectedDeviceId),
-                    icon: const Icon(LucideIcons.refreshCw, size: 15),
-                    label: const Text('Deteksi'),
-                  ),
-                ],
-              ),
+              if (compact) ...[
+                deviceSelector,
+                const SizedBox(height: 8),
+                SizedBox(width: double.infinity, child: detectButton),
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: deviceSelector),
+                    const SizedBox(width: 8),
+                    detectButton,
+                  ],
+                ),
               const SizedBox(height: 14),
 
               // Live preview container
               AspectRatio(
-                aspectRatio: 16 / 10,
+                aspectRatio: compact ? 4 / 3 : 16 / 10,
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
@@ -465,7 +466,8 @@ class _WebLiveCameraModalState extends State<_WebLiveCameraModal> {
                                 onPressed: () => _initCamera(
                                   overrideDeviceId: _selectedDeviceId,
                                 ),
-                                icon: const Icon(LucideIcons.refreshCw, size: 15),
+                                icon:
+                                    const Icon(LucideIcons.refreshCw, size: 15),
                                 label: const Text('Coba Lagi'),
                               ),
                             ],
@@ -478,40 +480,53 @@ class _WebLiveCameraModalState extends State<_WebLiveCameraModal> {
               const SizedBox(height: 16),
 
               // Action bar
-              Row(
-                children: [
-                  if (widget.connectOnly &&
-                      CameraConnectionStore.instance.isConnected)
-                    TextButton(
-                      onPressed: _disconnect,
-                      child: const Text('Putuskan'),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (widget.connectOnly &&
+                        CameraConnectionStore.instance.isConnected)
+                      TextButton(
+                        onPressed: _disconnect,
+                        child: const Text('Putuskan'),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () {
+                            _stopStream();
+                            Navigator.of(context).pop();
+                          },
+                          child: const Text('Batal'),
+                        ),
+                        if (widget.connectOnly)
+                          FilledButton.icon(
+                            onPressed: (_loading || _error != null)
+                                ? null
+                                : _saveConnection,
+                            icon: const Icon(LucideIcons.plugZap, size: 15),
+                            label: const Text('Simpan & Hubungkan'),
+                          )
+                        else
+                          FilledButton.icon(
+                            onPressed: (_loading || _error != null)
+                                ? null
+                                : _captureFrame,
+                            icon: const Icon(LucideIcons.camera, size: 16),
+                            label: const Text('Ambil Foto'),
+                          ),
+                      ],
                     ),
-                  const Spacer(),
-                  OutlinedButton(
-                    onPressed: () {
-                      _stopStream();
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('Batal'),
-                  ),
-                  const SizedBox(width: 8),
-                  if (widget.connectOnly)
-                    FilledButton.icon(
-                      onPressed: (_loading || _error != null)
-                          ? null
-                          : _saveConnection,
-                      icon: const Icon(LucideIcons.plugZap, size: 15),
-                      label: const Text('Simpan & Hubungkan'),
-                    )
-                  else
-                    FilledButton.icon(
-                      onPressed: (_loading || _error != null)
-                          ? null
-                          : _captureFrame,
-                      icon: const Icon(LucideIcons.camera, size: 16),
-                      label: const Text('Ambil Foto'),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

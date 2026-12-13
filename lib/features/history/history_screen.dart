@@ -220,42 +220,47 @@ class _HistoryScreenState extends State<HistoryScreen> {
       children: [
 
                 // Search & Filter Bar
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 280,
-                      child: TextField(
-                        onChanged: (val) => setState(() => _query = val),
-                        decoration: const InputDecoration(
-                          hintText: 'Cari pengunjung, instansi, keperluan, kartu, plat',
-                          prefixIcon: Icon(LucideIcons.search, size: 16),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 560;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: compact ? double.infinity : 280,
+                          child: TextField(
+                            onChanged: (val) => setState(() => _query = val),
+                            decoration: const InputDecoration(
+                              hintText: 'Cari pengunjung, instansi, keperluan, kartu, plat',
+                              prefixIcon: Icon(LucideIcons.search, size: 16),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                    _filterChip('Semua', _HistoryFilter.all),
-                    _filterChip('Dipinjam', _HistoryFilter.active),
-                    _filterChip('Selesai', _HistoryFilter.completed),
-                    _filterChip('Overstay', _HistoryFilter.overstay),
-                    _filterChip('Rombongan / Darurat', _HistoryFilter.special),
-                    OutlinedButton.icon(
-                      onPressed: _pickRange,
-                      icon: const Icon(LucideIcons.calendar, size: 15),
-                      label: Text(
-                        _dateRange == null
-                            ? 'Filter tanggal'
-                            : '${DateFormatters.dateShort(_dateRange!.start)} - ${DateFormatters.dateShort(_dateRange!.end)}',
-                      ),
-                    ),
-                    if (_dateRange != null)
-                      IconButton(
-                        onPressed: () => setState(() => _dateRange = null),
-                        icon: const Icon(LucideIcons.x, size: 16),
-                        tooltip: 'Hapus filter tanggal',
-                      ),
-                  ],
+                        _filterChip('Semua', _HistoryFilter.all),
+                        _filterChip('Dipinjam', _HistoryFilter.active),
+                        _filterChip('Selesai', _HistoryFilter.completed),
+                        _filterChip('Overstay', _HistoryFilter.overstay),
+                        _filterChip('Rombongan / Darurat', _HistoryFilter.special),
+                        OutlinedButton.icon(
+                          onPressed: _pickRange,
+                          icon: const Icon(LucideIcons.calendar, size: 15),
+                          label: Text(
+                            _dateRange == null
+                                ? 'Filter tanggal'
+                                : '${DateFormatters.dateShort(_dateRange!.start)} - ${DateFormatters.dateShort(_dateRange!.end)}',
+                          ),
+                        ),
+                        if (_dateRange != null)
+                          IconButton(
+                            onPressed: () => setState(() => _dateRange = null),
+                            icon: const Icon(LucideIcons.x, size: 16),
+                            tooltip: 'Hapus filter tanggal',
+                          ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
 

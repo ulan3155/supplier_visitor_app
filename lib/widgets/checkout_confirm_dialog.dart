@@ -69,12 +69,14 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
     final canConfirm =
         _departureVerified && (!v.hasVisitorCard || _cardsVerified);
 
+    final compact = MediaQuery.sizeOf(context).width < 480;
+
     return Dialog(
-      insetPadding: const EdgeInsets.all(20),
+      insetPadding: EdgeInsets.all(compact ? 12 : 20),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(compact ? 16 : 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,32 +180,36 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
                 ),
               ),
               const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => Navigator.of(context)
-                        .pop(const CheckOutDialogResult(confirmed: false)),
-                    child: const Text('Batal'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed: canConfirm
-                        ? () => Navigator.of(context).pop(
-                              CheckOutDialogResult(
-                                confirmed: true,
-                                notes: _notesCtrl.text.trim(),
-                              ),
-                            )
-                        : null,
-                    icon: const Icon(LucideIcons.logOut, size: 16),
-                    label: Text(
-                      v.hasVisitorCard
-                          ? 'Selesaikan Check-Out'
-                          : 'Konfirmasi Keluar',
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context)
+                          .pop(const CheckOutDialogResult(confirmed: false)),
+                      child: const Text('Batal'),
                     ),
-                  ),
-                ],
+                    FilledButton.icon(
+                      onPressed: canConfirm
+                          ? () => Navigator.of(context).pop(
+                                CheckOutDialogResult(
+                                  confirmed: true,
+                                  notes: _notesCtrl.text.trim(),
+                                ),
+                              )
+                          : null,
+                      icon: const Icon(LucideIcons.logOut, size: 16),
+                      label: Text(
+                        v.hasVisitorCard
+                            ? 'Selesaikan Check-Out'
+                            : 'Konfirmasi Keluar',
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

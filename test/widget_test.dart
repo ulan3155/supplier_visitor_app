@@ -4,6 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supplier_visitor_app/core/theme/app_theme.dart';
 import 'package:supplier_visitor_app/core/theme/theme_controller.dart';
 import 'package:supplier_visitor_app/main.dart';
+import 'package:supplier_visitor_app/models/visit.dart';
+import 'package:supplier_visitor_app/widgets/card_number_checkout_dialog.dart';
+import 'package:supplier_visitor_app/widgets/checkout_confirm_dialog.dart';
 import 'package:supplier_visitor_app/widgets/pos_page_layout.dart';
 
 void main() {
@@ -100,5 +103,69 @@ void main() {
     expect(resolvedColorOf('HRD & GA'), PosPalette.darkShift.textPrimary);
     expect(resolvedColorOf('SIM'), PosPalette.darkShift.textPrimary);
     expect(resolvedColorOf('KTP'), PosPalette.darkShift.accentInk);
+  });
+
+  testWidgets('PosPageLayout and Check-Out dialogs fit cleanly on 360px phone screen',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final visit = Visit(
+      id: 'v1',
+      visitorName: 'Ahmad Fauzi',
+      companyName: 'PT Jaya Abadi',
+      phoneNumber: '081234567890',
+      visitPurpose: 'Pengantaran dokumen',
+      hostTarget: 'Bpk. Andi (HRD)',
+      visitorCardId: 'VIS-01',
+      visitorCardNumber: 'VIS-01',
+      visitorCardIds: const ['VIS-01'],
+      visitorCardNumbers: const ['VIS-01'],
+      checkInAt: DateTime.now().subtract(const Duration(minutes: 45)),
+      status: VisitStatus.dipinjam,
+      checkInOfficerId: 'u1',
+      checkInOfficerName: 'Budi',
+      cardReturned: false,
+      updatedAt: DateTime.now(),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.buildDark(),
+        home: Scaffold(
+          body: PosPageLayout(
+            title: 'Master Kartu VISITOR',
+            subtitle: '19 tersedia · 1 dipinjam',
+            actions: [
+              OutlinedButton(
+                onPressed: () {},
+                child: const Text('Cetak PDF Kartu'),
+              ),
+              FilledButton(
+                onPressed: () {},
+                child: const Text('Tambah Kartu'),
+              ),
+            ],
+            children: [
+              CardNumberCheckoutDialog(
+                activeVisits: [visit],
+                title: 'Check-Out Nomor Kartu',
+                subtitle: 'Pilih nomor kartu yang dikembalikan.',
+              ),
+              CheckOutConfirmDialog(
+                visit: visit,
+                overstayHours: 4,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Master Kartu VISITOR'), findsOneWidget);
   });
 }

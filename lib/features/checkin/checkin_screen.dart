@@ -529,15 +529,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
               const SizedBox(height: 24),
 
               // Submit bar
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  OutlinedButton(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 520;
+                  final resetBtn = OutlinedButton(
                     onPressed: _submitting ? null : _resetForm,
                     child: const Text('Reset form'),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton.icon(
+                  );
+                  final submitBtn = FilledButton.icon(
                     onPressed: _submitting ? null : _submit,
                     style: _category == VisitCategory.darurat
                         ? FilledButton.styleFrom(
@@ -563,8 +562,27 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             size: 16,
                           ),
                     label: Text(_submitLabel),
-                  ),
-                ],
+                  );
+
+                  if (compact) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        submitBtn,
+                        const SizedBox(height: 10),
+                        resetBtn,
+                      ],
+                    );
+                  }
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      resetBtn,
+                      const SizedBox(width: 12),
+                      submitBtn,
+                    ],
+                  );
+                },
               ),
       ],
     );
@@ -961,25 +979,46 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Text(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final title = Text(
                   'Foto surat tugas / SPK (opsional)',
                   style: textTheme.labelMedium,
-                ),
-                const Spacer(),
-                OutlinedButton.icon(
-                  onPressed: () => _pickAssignmentLetter(fromCamera: true),
-                  icon: const Icon(LucideIcons.camera, size: 15),
-                  label: const Text('Kamera'),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: () => _pickAssignmentLetter(fromCamera: false),
-                  icon: const Icon(LucideIcons.upload, size: 15),
-                  label: const Text('Upload'),
-                ),
-              ],
+                );
+                final actions = Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => _pickAssignmentLetter(fromCamera: true),
+                      icon: const Icon(LucideIcons.camera, size: 15),
+                      label: const Text('Kamera'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _pickAssignmentLetter(fromCamera: false),
+                      icon: const Icon(LucideIcons.upload, size: 15),
+                      label: const Text('Upload'),
+                    ),
+                  ],
+                );
+                if (constraints.maxWidth < 480) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      title,
+                      const SizedBox(height: 8),
+                      actions,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: title),
+                    const SizedBox(width: 12),
+                    actions,
+                  ],
+                );
+              },
             ),
             if (_assignmentLetterBytes != null) ...[
               const SizedBox(height: 10),
@@ -1331,12 +1370,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
           const SizedBox(height: 4),
           Text(selfieHint, style: textTheme.bodySmall),
           const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 112,
-                height: 112,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 500;
+              final preview = Container(
+                width: compact ? 96 : 112,
+                height: compact ? 96 : 112,
                 decoration: BoxDecoration(
                   color: p.surfaceSubtle,
                   borderRadius: BorderRadius.circular(10),
@@ -1357,76 +1396,93 @@ class _CheckInScreenState extends State<CheckInScreen> {
                               : p.textMuted,
                         ),
                       ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: () =>
-                              _captureLiveSelfie(preferCamera: true),
-                          icon: const Icon(LucideIcons.camera, size: 16),
-                          label: Text(
-                            _facePhotoBytes == null
-                                ? 'Ambil Foto Wajah'
-                                : 'Ambil Ulang',
-                          ),
+              );
+
+              final controls = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () =>
+                            _captureLiveSelfie(preferCamera: true),
+                        icon: const Icon(LucideIcons.camera, size: 16),
+                        label: Text(
+                          _facePhotoBytes == null
+                              ? 'Ambil Foto Wajah'
+                              : 'Ambil Ulang',
                         ),
-                        OutlinedButton.icon(
-                          onPressed: _connectCamera,
-                          icon: const Icon(LucideIcons.video, size: 15),
-                          label: const Text('Connect Kamera'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () =>
-                              _captureLiveSelfie(preferCamera: false),
-                          icon: const Icon(LucideIcons.image, size: 15),
-                          label: const Text('Dari File'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: connectedCameraLabel != null
-                                ? p.success
-                                : p.textMuted,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            connectedCameraLabel != null
-                                ? 'Kamera terhubung: $connectedCameraLabel'
-                                : 'Belum memilih kamera — klik Connect Kamera atau langsung Ambil Foto',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.labelSmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (errors['facePhoto'] != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        errors['facePhoto']!,
-                        style: textTheme.bodySmall?.copyWith(color: p.danger),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _connectCamera,
+                        icon: const Icon(LucideIcons.video, size: 15),
+                        label: const Text('Connect Kamera'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _captureLiveSelfie(preferCamera: false),
+                        icon: const Icon(LucideIcons.image, size: 15),
+                        label: const Text('Dari File'),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: connectedCameraLabel != null
+                              ? p.success
+                              : p.textMuted,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          connectedCameraLabel != null
+                              ? 'Kamera terhubung: $connectedCameraLabel'
+                              : 'Belum memilih kamera — klik Connect Kamera atau langsung Ambil Foto',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (errors['facePhoto'] != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      errors['facePhoto']!,
+                      style: textTheme.bodySmall?.copyWith(color: p.danger),
+                    ),
                   ],
-                ),
-              ),
-            ],
+                ],
+              );
+
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    preview,
+                    const SizedBox(height: 12),
+                    controls,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  preview,
+                  const SizedBox(width: 16),
+                  Expanded(child: controls),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 16),
           Container(
@@ -1733,9 +1789,10 @@ class _FormSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final compact = MediaQuery.sizeOf(context).width < 520;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(compact ? 16 : 20),
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(AppTheme.radiusCard),

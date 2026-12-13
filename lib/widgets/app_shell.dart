@@ -145,12 +145,23 @@ class _AppShellState extends State<AppShell> {
                 }
 
                 // Mobile Android / narrow viewport shell
-                final mobileItems = items.take(5).toList();
-                final mobileIdx =
-                    mobileItems.indexWhere((e) => e.id == currentId);
+                const primaryIds = {
+                  'dashboard',
+                  'checkin',
+                  'checkout',
+                  'history',
+                };
+                final primaryItems =
+                    items.where((e) => primaryIds.contains(e.id)).toList();
+                final moreItems =
+                    items.where((e) => !primaryIds.contains(e.id)).toList();
+                final primaryIdx =
+                    primaryItems.indexWhere((e) => e.id == currentId);
+                final isMoreSelected = primaryIdx < 0;
 
                 return Scaffold(
                   appBar: AppBar(
+                    titleSpacing: 16,
                     title: Row(
                       children: [
                         Container(
@@ -168,33 +179,29 @@ class _AppShellState extends State<AppShell> {
                         ),
                         const SizedBox(width: 10),
                         const Text(AppConfig.appName),
+                        const Spacer(),
+                        if (activeCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: context.palette.accentTint,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              '$activeCount aktif',
+                              style: AppTheme.mono(
+                                color: context.palette.accentInk,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                     actions: [
-                      _mobileNavAction(
-                        context,
-                        selected: currentId == 'reports',
-                        icon: LucideIcons.fileText,
-                        tooltip: 'Laporan PDF',
-                        onPressed: () =>
-                            setState(() => _selectedId = 'reports'),
-                      ),
-                      _mobileNavAction(
-                        context,
-                        selected: currentId == 'cards',
-                        icon: LucideIcons.creditCard,
-                        tooltip: 'Master Kartu Visitor',
-                        onPressed: () => setState(() => _selectedId = 'cards'),
-                      ),
-                      if (widget.currentUser.isAdmin)
-                        _mobileNavAction(
-                          context,
-                          selected: currentId == 'admin',
-                          icon: LucideIcons.slidersHorizontal,
-                          tooltip: 'Admin & Pengaturan',
-                          onPressed: () =>
-                              setState(() => _selectedId = 'admin'),
-                        ),
                       IconButton(
                         onPressed: widget.services.themeController.toggle,
                         icon: Icon(
@@ -208,9 +215,10 @@ class _AppShellState extends State<AppShell> {
                             : 'Ubah ke Dark Shift',
                       ),
                       IconButton(
-                        onPressed: widget.services.authRepository.signOut,
-                        icon: const Icon(LucideIcons.logOut, size: 18),
-                        tooltip: 'Keluar',
+                        onPressed: () =>
+                            _showMobileMenuSheet(context, moreItems, currentId),
+                        icon: const Icon(LucideIcons.menu, size: 18),
+                        tooltip: 'Menu lainnya',
                       ),
                     ],
                   ),
@@ -222,17 +230,39 @@ class _AppShellState extends State<AppShell> {
                       ),
                     ),
                     child: NavigationBar(
-                      selectedIndex: mobileIdx >= 0 ? mobileIdx : 0,
-                      onDestinationSelected: (idx) =>
-                          setState(() => _selectedId = mobileItems[idx].id),
-                      destinations: mobileItems
-                          .map(
-                            (e) => NavigationDestination(
-                              icon: Icon(e.icon, size: 18),
-                              label: e.label,
+                      selectedIndex: isMoreSelected
+                          ? primaryItems.length
+                          : primaryIdx,
+                      labelBehavior:
+                          NavigationDestinationLabelBehavior.alwaysShow,
+                      onDestinationSelected: (idx) {
+                        if (idx >= primaryItems.length) {
+                          _showMobileMenuSheet(context, moreItems, currentId);
+                          return;
+                        }
+                        setState(() => _selectedId = primaryItems[idx].id);
+                      },
+                      destinations: [
+                        ...primaryItems.map((e) {
+                          final showBadge =
+                              (e.id == 'dashboard' || e.id == 'checkout') &&
+                                  activeCount > 0;
+                          return NavigationDestination(
+                            icon: Badge(
+                              isLabelVisible: showBadge,
+                              backgroundColor: context.palette.accent,
+                              textColor: context.palette.accentOn,
+                              label: Text('$activeCount'),
+                              child: Icon(e.icon, size: 18),
                             ),
-                          )
-                          .toList(),
+                            label: e.label,
+                          );
+                        }),
+                        const NavigationDestination(
+                          icon: Icon(LucideIcons.layoutGrid, size: 18),
+                          label: 'Lainnya',
+                        ),
+                      ],
                     ),
                   ),
                 );
@@ -244,24 +274,112 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _mobileNavAction(
-    BuildContext context, {
-    required bool selected,
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback onPressed,
-  }) {
+  void _showMobileMenuSheet(
+    BuildContext context,
+    List<_NavItem> moreItems,
+    String currentId,
+  ) {
     final p = context.palette;
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: tooltip,
-      style: selected
-          ? IconButton.styleFrom(
-              backgroundColor: p.accentTint,
-              foregroundColor: p.accentInk,
-            )
-          : null,
-      icon: Icon(icon, size: 18),
+    final textTheme = Theme.of(context).textTheme;
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: p.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: p.border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.userCheck, size: 18, color: p.accentInk),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.currentUser.name,
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '${widget.currentUser.email} · ${widget.currentUser.role.label}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...moreItems.map((item) {
+                final selected = item.id == currentId;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      setState(() => _selectedId = item.id);
+                    },
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      side: BorderSide(
+                        color: selected
+                            ? p.accent.withValues(alpha: 0.4)
+                            : p.border,
+                      ),
+                    ),
+                    tileColor: selected ? p.accentTint : p.surface,
+                    leading: Icon(
+                      item.icon,
+                      size: 18,
+                      color: selected ? p.accentInk : p.textSecondary,
+                    ),
+                    title: Text(
+                      item.label,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: selected ? p.accentInk : p.textPrimary,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      ),
+                    ),
+                    trailing: Icon(
+                      LucideIcons.chevronRight,
+                      size: 16,
+                      color: selected ? p.accentInk : p.textMuted,
+                    ),
+                  ),
+                );
+              }),
+              const Divider(height: 20),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  widget.services.authRepository.signOut();
+                },
+                icon: Icon(LucideIcons.logOut, size: 16, color: p.danger),
+                label: Text(
+                  'Keluar Akun',
+                  style: textTheme.labelLarge?.copyWith(color: p.danger),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

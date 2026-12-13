@@ -99,48 +99,65 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: isWide ? 880 : 420),
-                  child: isWide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(child: _buildBrandPanel(context)),
-                            const SizedBox(width: 48),
-                            SizedBox(width: 400, child: _buildFormCard(context)),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildCompactBrandHeader(context),
-                            const SizedBox(height: 24),
-                            _buildFormCard(context),
-                          ],
-                        ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                isWide ? 24 : 16,
+                12,
+                isWide ? 24 : 16,
+                4,
+              ),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: widget.services.themeController.toggle,
+                  icon: Icon(
+                    context.isDarkShift ? LucideIcons.sun : LucideIcons.moon,
+                    size: 16,
+                  ),
+                  label: Text(
+                    context.isDarkShift ? 'Light Industrial' : 'Dark Shift',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
                 ),
               ),
             ),
-            Positioned(
-              top: 16,
-              right: 20,
-              child: OutlinedButton.icon(
-                onPressed: widget.services.themeController.toggle,
-                icon: Icon(
-                  context.isDarkShift ? LucideIcons.sun : LucideIcons.moon,
-                  size: 16,
-                ),
-                label: Text(
-                  context.isDarkShift ? 'Light Industrial' : 'Dark Shift',
-                ),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    isWide ? 24 : 16,
+                    8,
+                    isWide ? 24 : 16,
+                    24,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: isWide ? 880 : 420),
+                    child: isWide
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(child: _buildBrandPanel(context)),
+                              const SizedBox(width: 48),
+                              SizedBox(
+                                width: 400,
+                                child: _buildFormCard(context),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildCompactBrandHeader(context),
+                              const SizedBox(height: 20),
+                              _buildFormCard(context),
+                            ],
+                          ),
+                  ),
                 ),
               ),
             ),
