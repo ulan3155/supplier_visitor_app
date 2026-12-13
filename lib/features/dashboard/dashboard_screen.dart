@@ -11,9 +11,9 @@ import '../../models/pos_settings.dart';
 import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
 import '../../widgets/active_visit_card.dart';
+import '../../widgets/card_number_checkout_dialog.dart';
 import '../../widgets/checkout_confirm_dialog.dart';
 import '../../widgets/pos_page_layout.dart';
-import '../../widgets/qr_scanner_dialog.dart';
 import '../../widgets/visit_detail_sheet.dart';
 import '../../widgets/visitor_card_badge.dart';
 
@@ -60,50 +60,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.dispose();
   }
 
-  Future<void> _handleScanQrCheckOut() async {
-    final scannedCard = await QrScannerDialog.show(
+  Future<void> _handleCardNumberCheckOut(List<Visit> activeVisits) async {
+    final selectedCard = await CardNumberCheckoutDialog.show(
       context,
-      title: 'Scan QR pengembalian kartu',
+      activeVisits: activeVisits,
+      title: 'Check-Out Nomor Kartu',
       subtitle:
-          'Arahkan kamera ke QR pada kartu VISITOR yang dikembalikan supplier.',
+          'Pilih nomor kartu VISITOR yang dikembalikan atau ketik nomornya secara manual.',
     );
-    if (scannedCard == null || !mounted) return;
+    if (selectedCard == null || !mounted) return;
 
     try {
       final activeVisit = await widget.services.visitRepository
-          .findActiveVisitByCardCode(scannedCard);
+          .findActiveVisitByCardCode(selectedCard);
       if (!mounted) return;
 
       if (activeVisit == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Tidak ada kunjungan aktif dengan kartu $scannedCard',
+              'Tidak ada kunjungan aktif dengan kartu $selectedCard',
             ),
           ),
         );
         return;
       }
 
-      await _confirmAndCheckOut(activeVisit, fromQrScan: true);
+      await _confirmAndCheckOut(activeVisit);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memproses scan QR: $e')),
+          SnackBar(content: Text('Gagal memproses nomor kartu: $e')),
         );
       }
     }
   }
 
-  Future<void> _confirmAndCheckOut(
-    Visit visit, {
-    bool fromQrScan = false,
-  }) async {
+  Future<void> _confirmAndCheckOut(Visit visit) async {
     final result = await CheckOutConfirmDialog.show(
       context,
       visit: visit,
       overstayHours: widget.settings.overstayHours,
-      fromQrScan: fromQrScan,
     );
     if (!result.confirmed || !mounted) return;
 
@@ -174,9 +171,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           '${DateFormatters.dayHeading(now)} · ${widget.settings.siteLocation}',
       actions: [
         OutlinedButton.icon(
-          onPressed: _handleScanQrCheckOut,
-          icon: const Icon(LucideIcons.scanLine, size: 16),
-          label: const Text('Scan QR Pengembalian'),
+          onPressed: () => _handleCardNumberCheckOut(activeVisits),
+          icon: const Icon(LucideIcons.hash, size: 16),
+          label: const Text('Check-Out Nomor Kartu'),
         ),
         FilledButton.icon(
           onPressed: widget.onOpenCheckIn,

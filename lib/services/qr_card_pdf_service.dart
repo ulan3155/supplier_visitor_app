@@ -6,8 +6,8 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models/pos_settings.dart';
 import '../models/visitor_card.dart';
 
-/// Generates a printable A4 sheet of physical VISITOR cards complete with
-/// high-contrast QR codes (`VISITOR_CARD:VIS-01`) ready for lanyard printing.
+/// Generates a printable A4 sheet of physical numbered VISITOR pass cards
+/// (`VIS-01`, `VIS-02`, ...) ready for lanyard printing.
 class QrCardPdfService {
   const QrCardPdfService._();
 
@@ -15,7 +15,7 @@ class QrCardPdfService {
     required List<VisitorCard> cards,
     required PosSettings settings,
   }) async {
-    final doc = pw.Document(title: 'Kartu VISITOR QR — ${settings.companyDisplayName}');
+    final doc = pw.Document(title: 'Kartu VISITOR — ${settings.companyDisplayName}');
     const perPage = 6; // 2 columns x 3 rows
 
     for (var offset = 0; offset < cards.length; offset += perPage) {
@@ -32,7 +32,7 @@ class QrCardPdfService {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text(
-                      'Lembar Cetak Kartu VISITOR QR — ${settings.companyDisplayName}',
+                      'Lembar Cetak Kartu VISITOR — ${settings.companyDisplayName}',
                       style: pw.TextStyle(
                         fontSize: 10,
                         fontWeight: pw.FontWeight.bold,
@@ -55,7 +55,8 @@ class QrCardPdfService {
                     crossAxisSpacing: 14,
                     mainAxisSpacing: 14,
                     childAspectRatio: 0.92,
-                    children: slice.map((c) => _buildSingleCard(c, settings)).toList(),
+                    children:
+                        slice.map((c) => _buildSingleCard(c, settings)).toList(),
                   ),
                 ),
               ],
@@ -72,6 +73,7 @@ class QrCardPdfService {
     const darkBg = PdfColor.fromInt(0xFF15181C);
     const accentAmber = PdfColor.fromInt(0xFFD97706);
     const borderCol = PdfColor.fromInt(0xFFCBD2D9);
+    const surfaceTint = PdfColor.fromInt(0xFFF5F6F7);
     const textPrimary = PdfColor.fromInt(0xFF111315);
     const textMuted = PdfColor.fromInt(0xFF52606D);
 
@@ -126,35 +128,44 @@ class QrCardPdfService {
           pw.Container(height: 3, color: accentAmber),
           pw.Expanded(
             child: pw.Padding(
-              padding: const pw.EdgeInsets.all(10),
+              padding: const pw.EdgeInsets.all(14),
               child: pw.Column(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    card.cardNumber,
+                    'NOMOR KARTU',
                     style: pw.TextStyle(
-                      fontSize: 20,
+                      fontSize: 8.5,
                       fontWeight: pw.FontWeight.bold,
-                      color: textPrimary,
-                      font: pw.Font.courierBold(),
+                      color: textMuted,
+                      letterSpacing: 1.0,
                     ),
                   ),
                   pw.Container(
-                    padding: const pw.EdgeInsets.all(6),
-                    decoration: pw.BoxDecoration(
-                      border: pw.Border.all(color: borderCol, width: 0.8),
-                      borderRadius: pw.BorderRadius.circular(4),
+                    width: double.infinity,
+                    padding: const pw.EdgeInsets.symmetric(
+                      vertical: 18,
+                      horizontal: 12,
                     ),
-                    child: pw.BarcodeWidget(
-                      barcode: pw.Barcode.qrCode(),
-                      data: card.qrCode,
-                      width: 92,
-                      height: 92,
-                      drawText: false,
+                    decoration: pw.BoxDecoration(
+                      color: surfaceTint,
+                      border: pw.Border.all(color: borderCol, width: 1),
+                      borderRadius: pw.BorderRadius.circular(6),
+                    ),
+                    child: pw.Center(
+                      child: pw.Text(
+                        card.cardNumber,
+                        style: pw.TextStyle(
+                          fontSize: 30,
+                          fontWeight: pw.FontWeight.bold,
+                          color: textPrimary,
+                          font: pw.Font.courierBold(),
+                        ),
+                      ),
                     ),
                   ),
                   pw.Text(
-                    'Scan QR di Pos Security saat pengembalian kartu untuk mengambil tanda pengenal jaminan',
+                    'Wajib dikenakan selama di area gedung & dikembalikan ke Pos Security saat Check-Out.',
                     textAlign: pw.TextAlign.center,
                     style: const pw.TextStyle(fontSize: 7.5, color: textMuted),
                   ),

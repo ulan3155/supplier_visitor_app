@@ -90,8 +90,8 @@ class _AppShellState extends State<AppShell> {
         ),
         const _NavItem(
           id: 'cards',
-          label: 'Kartu QR',
-          icon: LucideIcons.qrCode,
+          label: 'Kartu Visitor',
+          icon: LucideIcons.creditCard,
         ),
         if (widget.currentUser.isAdmin)
           const _NavItem(
@@ -188,8 +188,8 @@ class _AppShellState extends State<AppShell> {
                       _mobileNavAction(
                         context,
                         selected: currentId == 'cards',
-                        icon: LucideIcons.qrCode,
-                        tooltip: 'Master Kartu QR',
+                        icon: LucideIcons.creditCard,
+                        tooltip: 'Master Kartu Visitor',
                         onPressed: () => setState(() => _selectedId = 'cards'),
                       ),
                       if (widget.currentUser.isAdmin)

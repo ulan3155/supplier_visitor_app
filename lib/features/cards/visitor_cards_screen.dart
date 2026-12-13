@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:printing/printing.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/di/app_services.dart';
 import '../../core/theme/app_theme.dart';
@@ -12,7 +11,8 @@ import '../../services/qr_card_pdf_service.dart';
 import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visitor_card_badge.dart';
 
-/// Master Kartu VISITOR with scannable QR code per card and printable PDF export.
+/// Master Kartu VISITOR berbasis nomor kartu (`VIS-01` s/d `VIS-20`)
+/// lengkap dengan cetak lembar kartu PDF.
 class VisitorCardsScreen extends StatefulWidget {
   const VisitorCardsScreen({
     super.key,
@@ -103,7 +103,7 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
     }
   }
 
-  Future<void> _printQrCards(List<VisitorCard> targets) async {
+  Future<void> _printCards(List<VisitorCard> targets) async {
     if (targets.isEmpty) return;
     setState(() => _busy = true);
     try {
@@ -112,13 +112,13 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
         settings: widget.settings,
       );
       await Printing.layoutPdf(
-        name: 'kartu_visitor_qr.pdf',
+        name: 'kartu_visitor.pdf',
         onLayout: (_) async => bytes,
       );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal mencetak PDF kartu QR: $e')),
+          SnackBar(content: Text('Gagal mencetak PDF kartu: $e')),
         );
       }
     } finally {
@@ -126,9 +126,15 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
     }
   }
 
-  void _showLargeQrModal(VisitorCard card) {
+  void _showCardDetailModal(VisitorCard card) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final tone = switch (card.status) {
+      VisitorCardStatus.tersedia => BadgeTone.completed,
+      VisitorCardStatus.dipinjam => BadgeTone.active,
+      VisitorCardStatus.nonaktif => BadgeTone.neutral,
+    };
+
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
@@ -144,45 +150,38 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
                   widget.settings.companyDisplayName,
                   style: textTheme.labelMedium,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  card.cardNumber,
-                  style: AppTheme.mono(
-                    color: p.textPrimary,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 28,
+                    horizontal: 16,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: p.surfaceSubtle,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: p.borderStrong),
                   ),
-                  child: QrImageView(
-                    data: card.qrCode,
-                    version: QrVersions.auto,
-                    size: 200,
-                    eyeStyle: const QrEyeStyle(
-                      eyeShape: QrEyeShape.square,
-                      color: Color(0xFF111315),
-                    ),
-                    dataModuleStyle: const QrDataModuleStyle(
-                      dataModuleShape: QrDataModuleShape.square,
-                      color: Color(0xFF111315),
-                    ),
+                  child: Column(
+                    children: [
+                      Text('NOMOR KARTU VISITOR', style: textTheme.labelSmall),
+                      const SizedBox(height: 8),
+                      Text(
+                        card.cardNumber,
+                        style: AppTheme.mono(
+                          color: p.textPrimary,
+                          fontSize: 34,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      StatusLabel(label: card.status.label, tone: tone),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  card.qrCode,
-                  style: AppTheme.mono(color: p.textMuted, fontSize: 11),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Scan QR ini di tombol Scan QR Pengembalian saat supplier pulang.',
+                  'Gunakan nomor kartu ini saat Check-In dan Check-Out di Pos Security.',
                   textAlign: TextAlign.center,
                   style: textTheme.bodySmall,
                 ),
@@ -193,7 +192,7 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () {
                           Navigator.of(ctx).pop();
-                          _printQrCards([card]);
+                          _printCards([card]);
                         },
                         icon: const Icon(LucideIcons.printer, size: 15),
                         label: const Text('Cetak kartu'),
@@ -220,20 +219,22 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
-    final activeCards = widget.cards.where((c) => c.status != VisitorCardStatus.nonaktif).toList();
+    final activeCards = widget.cards
+        .where((c) => c.status != VisitorCardStatus.nonaktif)
+        .toList();
     final availableCount = widget.cards.where((c) => c.isAvailable).length;
     final borrowedCount = widget.cards.where((c) => c.isBorrowed).length;
 
     return PosPageLayout(
-      title: 'Master Kartu VISITOR QR',
+      title: 'Master Kartu VISITOR',
       subtitle:
           '$availableCount tersedia · $borrowedCount sedang dipinjam · Total ${widget.cards.length} kartu',
       actions: [
         if (widget.cards.isNotEmpty)
           OutlinedButton.icon(
-            onPressed: _busy ? null : () => _printQrCards(activeCards),
+            onPressed: _busy ? null : () => _printCards(activeCards),
             icon: const Icon(LucideIcons.printer, size: 16),
-            label: const Text('Cetak PDF Kartu QR'),
+            label: const Text('Cetak PDF Kartu'),
           ),
         if (widget.currentUser.isAdmin) ...[
           if (widget.cards.length < 20)
@@ -250,167 +251,161 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
         ],
       ],
       children: [
+        if (widget.cards.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(40),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+              border: Border.all(color: p.border),
+            ),
+            child: Column(
+              children: [
+                Icon(LucideIcons.creditCard, size: 28, color: p.textMuted),
+                const SizedBox(height: 12),
+                Text('Belum ada kartu VISITOR', style: textTheme.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  widget.currentUser.isAdmin
+                      ? 'Klik Seed VIS-01 s/d VIS-20 untuk membuat 20 kartu bernomor.'
+                      : 'Minta Admin untuk membuat master kartu VISITOR terlebih dahulu.',
+                  style: textTheme.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          )
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 1160
+                  ? 4
+                  : constraints.maxWidth >= 820
+                      ? 3
+                      : constraints.maxWidth >= 500
+                          ? 2
+                          : 1;
 
-              if (widget.cards.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(40),
-                  decoration: BoxDecoration(
-                    color: p.surface,
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: widget.cards.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  mainAxisExtent: 176,
+                ),
+                itemBuilder: (context, index) {
+                  final card = widget.cards[index];
+                  final tone = switch (card.status) {
+                    VisitorCardStatus.tersedia => BadgeTone.completed,
+                    VisitorCardStatus.dipinjam => BadgeTone.active,
+                    VisitorCardStatus.nonaktif => BadgeTone.neutral,
+                  };
+                  final numColor = switch (card.status) {
+                    VisitorCardStatus.tersedia => p.textPrimary,
+                    VisitorCardStatus.dipinjam => p.accentInk,
+                    VisitorCardStatus.nonaktif => p.textMuted,
+                  };
+                  return InkWell(
+                    onTap: () => _showCardDetailModal(card),
                     borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-                    border: Border.all(color: p.border),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(LucideIcons.qrCode, size: 28, color: p.textMuted),
-                      const SizedBox(height: 12),
-                      Text('Belum ada kartu VISITOR', style: textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        widget.currentUser.isAdmin
-                            ? 'Klik Seed VIS-01 s/d VIS-20 untuk membuat 20 kartu lengkap dengan QR code.'
-                            : 'Minta Admin untuk membuat master kartu VISITOR terlebih dahulu.',
-                        style: textTheme.bodySmall,
-                        textAlign: TextAlign.center,
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: p.surface,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                        border: Border.all(
+                          color: card.isBorrowed
+                              ? p.accent.withValues(alpha: 0.4)
+                              : p.border,
+                        ),
                       ),
-                    ],
-                  ),
-                )
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final cols = constraints.maxWidth >= 1160
-                        ? 4
-                        : constraints.maxWidth >= 820
-                            ? 3
-                            : constraints.maxWidth >= 500
-                                ? 2
-                                : 1;
-
-                    return GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: widget.cards.length,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: cols,
-                        crossAxisSpacing: 16,
-                        mainAxisSpacing: 16,
-                        mainAxisExtent: 232,
-                      ),
-                      itemBuilder: (context, index) {
-                        final card = widget.cards[index];
-                        final tone = switch (card.status) {
-                          VisitorCardStatus.tersedia => BadgeTone.completed,
-                          VisitorCardStatus.dipinjam => BadgeTone.active,
-                          VisitorCardStatus.nonaktif => BadgeTone.neutral,
-                        };
-                        return InkWell(
-                          onTap: () => _showLargeQrModal(card),
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusCard),
-                          child: Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius:
-                                  BorderRadius.circular(AppTheme.radiusCard),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    VisitorCardBadge(
-                                      cardNumber: card.cardNumber,
-                                      tone: tone,
-                                    ),
-                                    const Spacer(),
-                                    StatusLabel(
-                                      label: card.status.label,
-                                      tone: tone,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                Center(
-                                  child: Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: p.border),
-                                    ),
-                                    child: QrImageView(
-                                      data: card.qrCode,
-                                      version: QrVersions.auto,
-                                      size: 96,
-                                      eyeStyle: const QrEyeStyle(
-                                        eyeShape: QrEyeShape.square,
-                                        color: Color(0xFF111315),
-                                      ),
-                                      dataModuleStyle: const QrDataModuleStyle(
-                                        dataModuleShape:
-                                            QrDataModuleShape.square,
-                                        color: Color(0xFF111315),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const Spacer(),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Ketuk untuk perbesar QR',
-                                        style: textTheme.labelSmall,
-                                      ),
-                                    ),
-                                    if (widget.currentUser.isAdmin &&
-                                        !card.isBorrowed) ...[
-                                      IconButton(
-                                        onPressed: () => widget
-                                            .services.visitorCardRepository
-                                            .setCardDisabled(
-                                          card,
-                                          card.status !=
-                                              VisitorCardStatus.nonaktif,
-                                        ),
-                                        icon: Icon(
-                                          card.status ==
-                                                  VisitorCardStatus.nonaktif
-                                              ? LucideIcons.circleCheck
-                                              : LucideIcons.ban,
-                                          size: 16,
-                                          color: p.textSecondary,
-                                        ),
-                                        tooltip: card.status ==
-                                                VisitorCardStatus.nonaktif
-                                            ? 'Aktifkan kartu'
-                                            : 'Nonaktifkan kartu',
-                                      ),
-                                      IconButton(
-                                        onPressed: () => widget
-                                            .services.visitorCardRepository
-                                            .deleteCard(card),
-                                        icon: Icon(
-                                          LucideIcons.trash2,
-                                          size: 16,
-                                          color: p.danger,
-                                        ),
-                                        tooltip: 'Hapus kartu',
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ],
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              VisitorCardBadge(
+                                cardNumber: card.cardNumber,
+                                tone: tone,
+                              ),
+                              const Spacer(),
+                              StatusLabel(
+                                label: card.status.label,
+                                tone: tone,
+                              ),
+                            ],
+                          ),
+                          const Spacer(),
+                          Center(
+                            child: Text(
+                              card.cardNumber,
+                              style: AppTheme.mono(
+                                color: numColor,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        );
-                      },
-                    );
-                  },
-                ),
+                          const Spacer(),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  card.isBorrowed
+                                      ? 'Sedang digunakan'
+                                      : 'Ketuk untuk detail / cetak',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.labelSmall,
+                                ),
+                              ),
+                              if (widget.currentUser.isAdmin &&
+                                  !card.isBorrowed) ...[
+                                IconButton(
+                                  onPressed: () => widget
+                                      .services.visitorCardRepository
+                                      .setCardDisabled(
+                                    card,
+                                    card.status != VisitorCardStatus.nonaktif,
+                                  ),
+                                  icon: Icon(
+                                    card.status == VisitorCardStatus.nonaktif
+                                        ? LucideIcons.circleCheck
+                                        : LucideIcons.ban,
+                                    size: 16,
+                                    color: p.textSecondary,
+                                  ),
+                                  tooltip: card.status ==
+                                          VisitorCardStatus.nonaktif
+                                      ? 'Aktifkan kartu'
+                                      : 'Nonaktifkan kartu',
+                                ),
+                                IconButton(
+                                  onPressed: () => widget
+                                      .services.visitorCardRepository
+                                      .deleteCard(card),
+                                  icon: Icon(
+                                    LucideIcons.trash2,
+                                    size: 16,
+                                    color: p.danger,
+                                  ),
+                                  tooltip: 'Hapus kartu',
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
       ],
     );
   }

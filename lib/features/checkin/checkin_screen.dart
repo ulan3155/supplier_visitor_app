@@ -12,8 +12,8 @@ import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
 import '../../models/visitor_profile.dart';
 import '../../repositories/image_storage_repository.dart';
+import '../../widgets/live_camera/live_camera_dialog.dart';
 import '../../widgets/pos_page_layout.dart';
-import '../../widgets/qr_scanner_dialog.dart';
 import '../../widgets/visitor_card_badge.dart';
 
 /// Redesigned 3-Mode Check-In for Digital Office Visitor Management System:
@@ -45,6 +45,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
     'Tanpa Kendaraan',
     'Motor',
     'Mobil',
+    'Pick-up / Mobil Box',
+    'Truk / Kendaraan Berat',
+    'Bus / Minibus',
+    'Ambulans / Damkar / Dinas',
+    'Sepeda',
+    'Lainnya',
   ];
 
   static const List<String> _picPresets = [
@@ -107,10 +113,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
   void initState() {
     super.initState();
     _loadQuickVisitors();
+    CameraConnectionStore.instance.addListener(_onCameraStoreChanged);
+    CameraConnectionStore.instance.ensureLoaded();
   }
 
   @override
   void dispose() {
+    CameraConnectionStore.instance.removeListener(_onCameraStoreChanged);
     _visitorNameCtrl.dispose();
     _companyNameCtrl.dispose();
     _positionTitleCtrl.dispose();
@@ -124,6 +133,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
     _idTypeOtherCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
+  }
+
+  void _onCameraStoreChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadQuickVisitors() async {
@@ -189,21 +202,33 @@ class _CheckInScreenState extends State<CheckInScreen> {
     });
   }
 
-  void _toggleCard(VisitorCard card) {
+  void _selectSingleCardFromDropdown(String? cardId) {
     setState(() {
       _validation = null;
-      if (_selectedCardIds.contains(card.id)) {
-        _selectedCardIds.remove(card.id);
-      } else {
-        if (_needsExactCardCount && _selectedCardIds.length >= _personCount) {
-          // Automatically bump personCount when selecting beyond current count,
-          // or inform user cleanly if already matching.
-          _personCountCtrl.text = '${_selectedCardIds.length + 1}';
-        }
-        if (_selectedCardIds.length < 50) {
-          _selectedCardIds.add(card.id);
+      _selectedCardIds.clear();
+      if (cardId != null && cardId.isNotEmpty) {
+        _selectedCardIds.add(cardId);
+      }
+    });
+  }
+
+  void _addCardFromDropdown(String? cardId) {
+    if (cardId == null || cardId.isEmpty) return;
+    setState(() {
+      _validation = null;
+      if (!_selectedCardIds.contains(cardId) && _selectedCardIds.length < 50) {
+        _selectedCardIds.add(cardId);
+        if (_needsExactCardCount && _selectedCardIds.length > _personCount) {
+          _personCountCtrl.text = '${_selectedCardIds.length}';
         }
       }
+    });
+  }
+
+  void _removeSelectedCard(String cardId) {
+    setState(() {
+      _validation = null;
+      _selectedCardIds.remove(cardId);
     });
   }
 
@@ -227,76 +252,73 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
   }
 
-  Future<void> _scanCardQr() async {
-    final code = await QrScannerDialog.show(
-      context,
-      title: 'Scan QR kartu VISITOR',
-      subtitle: 'Scan kartu VISITOR yang akan diserahkan ke tamu.',
-    );
-    if (code == null || !mounted) return;
-
-    final match = widget.cards.where((c) => c.cardNumber == code).firstOrNull;
-    if (match == null) {
+  Future<void> _connectCamera() async {
+    final connected = await LiveCameraDialog.connectCamera(context);
+    if (connected && mounted) {
+      final label = CameraConnectionStore.instance.deviceLabel ?? 'Kamera';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Kartu $code tidak ada di Master Kartu VISITOR')),
+        SnackBar(content: Text('Kamera terhubung: $label')),
       );
-      return;
     }
-    if (!match.isAvailable) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Kartu ${match.cardNumber} sedang ${match.status.label}. Pilih kartu lain.',
-          ),
-        ),
-      );
-      return;
-    }
-    setState(() {
-      _validation = null;
-      if (_category == VisitCategory.darurat) _bypassCard = false;
-      if (!_selectedCardIds.contains(match.id)) {
-        _selectedCardIds.add(match.id);
-        if (_needsExactCardCount && _selectedCardIds.length > _personCount) {
-          _personCountCtrl.text = '${_selectedCardIds.length}';
-        }
-      }
-    });
   }
 
   Future<void> _captureLiveSelfie({required bool preferCamera}) async {
     try {
-      final file = await _picker.pickImage(
-        source: preferCamera ? ImageSource.camera : ImageSource.gallery,
-        preferredCameraDevice: CameraDevice.front,
-        maxWidth: 1280,
-        imageQuality: 82,
-      );
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (!mounted) return;
+      Uint8List? bytes;
+      if (preferCamera) {
+        bytes = await LiveCameraDialog.capturePhoto(
+          context,
+          title: _facePhotoBytes == null
+              ? 'Ambil Foto Wajah (Live Kamera)'
+              : 'Ambil Ulang Foto Wajah',
+          subtitle: 'Pastikan wajah pengunjung terlihat jelas lalu tekan Ambil Foto.',
+          preferFrontCamera: true,
+        );
+      } else {
+        final file = await _picker.pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1280,
+          imageQuality: 82,
+        );
+        if (file != null) {
+          bytes = await file.readAsBytes();
+        }
+      }
+      if (bytes == null || !mounted) return;
       setState(() {
         _facePhotoBytes = bytes;
         _validation = null;
       });
-    } catch (_) {
-      // Fallback to file/gallery picker when device has no camera (e.g. desktop web).
-      if (preferCamera && mounted) {
-        await _captureLiveSelfie(preferCamera: false);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal mengambil foto wajah: $e')),
+        );
       }
     }
   }
 
   Future<void> _pickAssignmentLetter({required bool fromCamera}) async {
     try {
-      final file = await _picker.pickImage(
-        source: fromCamera ? ImageSource.camera : ImageSource.gallery,
-        maxWidth: 1600,
-        imageQuality: 85,
-      );
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (!mounted) return;
+      Uint8List? bytes;
+      if (fromCamera) {
+        bytes = await LiveCameraDialog.capturePhoto(
+          context,
+          title: 'Foto Surat Tugas / SPK',
+          subtitle: 'Arahkan kamera ke dokumen surat tugas lalu tekan Ambil Foto.',
+          preferFrontCamera: false,
+        );
+      } else {
+        final file = await _picker.pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 1600,
+          imageQuality: 85,
+        );
+        if (file != null) {
+          bytes = await file.readAsBytes();
+        }
+      }
+      if (bytes == null || !mounted) return;
       setState(() => _assignmentLetterBytes = bytes);
     } catch (e) {
       if (mounted) {
@@ -748,7 +770,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
     Map<String, String> errors,
   ) {
     final p = context.palette;
-    final textTheme = Theme.of(context).textTheme;
 
     return [
       _FormSection(
@@ -890,45 +911,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
         context,
         title: 'Kartu VISITOR (wajib tepat $_personCount kartu)',
         subtitle:
-            'Jumlah kartu yang dipilih harus sama persis dengan jumlah orang ($_personCount)',
+            'Pilih nomor kartu VISITOR melalui dropdown sejumlah $_personCount orang',
         showCollectiveToggle: false,
         showBypassToggle: false,
         errors: errors,
-      ),
-      const SizedBox(height: 16),
-
-      // UU PDP Privacy Consent
-      _FormSection(
-        title: 'Persetujuan privasi (UU PDP)',
-        subtitle: 'Wajib dikonfirmasi tamu sebelum Check-In disimpan',
-        child: Container(
-          decoration: BoxDecoration(
-            color: p.surfaceSubtle,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color:
-                  errors.containsKey('privacyConsent') ? p.danger : p.border,
-            ),
-          ),
-          child: CheckboxListTile(
-            value: _privacyConsent,
-            onChanged: (v) => setState(() {
-              _privacyConsent = v ?? false;
-              _validation = null;
-            }),
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text(
-              'Pengunjung menyetujui pencatatan nama, kontak, dan foto wajah hanya untuk keperluan keamanan gedung sesuai UU PDP *',
-              style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-            ),
-            subtitle: errors['privacyConsent'] != null
-                ? Text(
-                    errors['privacyConsent']!,
-                    style: textTheme.bodySmall?.copyWith(color: p.danger),
-                  )
-                : null,
-          ),
-        ),
       ),
     ];
   }
@@ -992,14 +978,28 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            _buildPersonStepperField(
+              context,
+              label: 'Jumlah orang / rombongan *',
+              errorText: errors['personCount'],
+            ),
+            const SizedBox(height: 12),
             _ResponsivePair(
-              left: _buildPersonStepperField(
-                context,
-                label: 'Jumlah orang / rombongan *',
-                errorText: errors['personCount'],
+              left: DropdownButtonFormField<String>(
+                initialValue: _vehicleType,
+                decoration: const InputDecoration(
+                  labelText: 'Jenis kendaraan (opsional)',
+                ),
+                items: _vehicleTypes
+                    .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _vehicleType = v);
+                },
               ),
               right: TextField(
                 controller: _vehiclePlateCtrl,
+                enabled: _vehicleType != 'Tanpa Kendaraan',
                 textCapitalization: TextCapitalization.characters,
                 style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
                 decoration: const InputDecoration(
@@ -1238,14 +1238,28 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            _buildPersonStepperField(
+              context,
+              label: 'Jumlah personel *',
+              errorText: errors['personCount'],
+            ),
+            const SizedBox(height: 12),
             _ResponsivePair(
-              left: _buildPersonStepperField(
-                context,
-                label: 'Jumlah personel *',
-                errorText: errors['personCount'],
+              left: DropdownButtonFormField<String>(
+                initialValue: _vehicleType,
+                decoration: const InputDecoration(
+                  labelText: 'Jenis kendaraan darurat (opsional)',
+                ),
+                items: _vehicleTypes
+                    .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _vehicleType = v);
+                },
               ),
               right: TextField(
                 controller: _vehiclePlateCtrl,
+                enabled: _vehicleType != 'Tanpa Kendaraan',
                 textCapitalization: TextCapitalization.characters,
                 style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
                 decoration: const InputDecoration(
@@ -1364,11 +1378,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
   }) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    final shownIdLabel = _idType == IdentityType.idCard
+        ? 'ID Card Pegawai'
+        : _idType.displayLabel(_idTypeOtherCtrl.text);
+    final combinedCheckError =
+        errors['idVerifiedVisually'] ?? errors['privacyConsent'];
+    final connectedCameraLabel = CameraConnectionStore.instance.deviceLabel;
 
     return _FormSection(
-      title: 'Verifikasi identitas (UU PDP) & foto wajah',
+      title: 'Verifikasi identitas, foto wajah & persetujuan pencatatan',
       subtitle:
-          'Identitas fisik hanya diverifikasi visual tanpa foto/upload kartu demi kepatuhan UU PDP',
+          'Cocokkan foto wajah dengan identitas fisik (tanpa menyimpan foto kartu — UU PDP) sekaligus persetujuan pencatatan keamanan',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1405,37 +1425,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          Container(
-            decoration: BoxDecoration(
-              color: p.surfaceSubtle,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: errors.containsKey('idVerifiedVisually')
-                    ? p.danger
-                    : p.border,
-              ),
-            ),
-            child: CheckboxListTile(
-              value: _idVerifiedVisually,
-              onChanged: (v) => setState(() {
-                _idVerifiedVisually = v ?? false;
-                _validation = null;
-              }),
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                'Petugas telah memverifikasi visual ${_idType.displayLabel(_idTypeOtherCtrl.text)} asli (tanpa menyimpan foto identitas — UU PDP) *',
-                style:
-                    textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-              ),
-              subtitle: errors['idVerifiedVisually'] != null
-                  ? Text(
-                      errors['idVerifiedVisually']!,
-                      style: textTheme.bodySmall?.copyWith(color: p.danger),
-                    )
-                  : null,
-            ),
-          ),
           const SizedBox(height: 16),
           Text(selfieTitle, style: textTheme.labelMedium),
           const SizedBox(height: 4),
@@ -1488,6 +1477,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
                           ),
                         ),
                         OutlinedButton.icon(
+                          onPressed: _connectCamera,
+                          icon: const Icon(LucideIcons.video, size: 15),
+                          label: const Text('Connect Kamera'),
+                        ),
+                        OutlinedButton.icon(
                           onPressed: () =>
                               _captureLiveSelfie(preferCamera: false),
                           icon: const Icon(LucideIcons.image, size: 15),
@@ -1495,8 +1489,34 @@ class _CheckInScreenState extends State<CheckInScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: connectedCameraLabel != null
+                                ? p.success
+                                : p.textMuted,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            connectedCameraLabel != null
+                                ? 'Kamera terhubung: $connectedCameraLabel'
+                                : 'Belum memilih kamera — klik Connect Kamera atau langsung Ambil Foto',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall,
+                          ),
+                        ),
+                      ],
+                    ),
                     if (errors['facePhoto'] != null) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Text(
                         errors['facePhoto']!,
                         style: textTheme.bodySmall?.copyWith(color: p.danger),
@@ -1506,6 +1526,40 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          Container(
+            decoration: BoxDecoration(
+              color: p.surfaceSubtle,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: combinedCheckError != null ? p.danger : p.border,
+              ),
+            ),
+            child: CheckboxListTile(
+              value: _idVerifiedVisually &&
+                  (_category != VisitCategory.reguler || _privacyConsent),
+              onChanged: (v) => setState(() {
+                final checked = v ?? false;
+                _idVerifiedVisually = checked;
+                _privacyConsent = checked;
+                _validation = null;
+              }),
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                'Apakah foto sama dengan $shownIdLabel *',
+                style:
+                    textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+              ),
+              subtitle: Text(
+                combinedCheckError ??
+                    'Sekaligus persetujuan pengunjung atas pencatatan nama, kontak, dan foto wajah untuk keamanan gedung (UU PDP, tanpa menyimpan foto kartu identitas).',
+                style: textTheme.bodySmall?.copyWith(
+                  color:
+                      combinedCheckError != null ? p.danger : p.textSecondary,
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -1604,16 +1658,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
                           : BadgeTone.active)
                       : BadgeTone.neutral,
                 ),
-                OutlinedButton.icon(
-                  onPressed: _availableCards.isEmpty ? null : _autoPickCards,
-                  icon: const Icon(LucideIcons.layers, size: 15),
-                  label: Text('Pilih otomatis $_personCount kartu'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _scanCardQr,
-                  icon: const Icon(LucideIcons.qrCode, size: 15),
-                  label: const Text('Scan QR'),
-                ),
+                if (_personCount > 1 || _category == VisitCategory.darurat)
+                  OutlinedButton.icon(
+                    onPressed: _availableCards.isEmpty ? null : _autoPickCards,
+                    icon: const Icon(LucideIcons.layers, size: 15),
+                    label: Text('Pilih otomatis $_personCount kartu'),
+                  ),
                 if (_selectedCardIds.isNotEmpty)
                   TextButton(
                     onPressed: () => setState(() => _selectedCardIds.clear()),
@@ -1631,40 +1681,135 @@ class _CheckInScreenState extends State<CheckInScreen> {
             const SizedBox(height: 12),
             if (_availableCards.isEmpty)
               Text(
-                'Belum ada kartu VISITOR tersedia. Inisialisasi di menu Kartu QR terlebih dahulu.',
+                'Belum ada kartu VISITOR tersedia. Inisialisasi di menu Kartu Visitor terlebih dahulu.',
                 style: textTheme.bodySmall?.copyWith(color: p.textMuted),
               )
-            else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _availableCards.map((card) {
-                  final isPicked = _selectedCardIds.contains(card.id);
+            else if (_personCount == 1 &&
+                (_category == VisitCategory.reguler ||
+                    (_category == VisitCategory.instansi &&
+                        !_isCollectiveCard))) ...[
+              DropdownButtonFormField<String>(
+                key: ValueKey('single-card-${_selectedCardIds.join(',')}'),
+                initialValue: _selectedCards.isNotEmpty
+                    ? _selectedCards.first.id
+                    : null,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Nomor kartu VISITOR *',
+                  prefixIcon: const Icon(LucideIcons.creditCard, size: 16),
+                  errorText: errors['visitorCard'],
+                ),
+                hint: const Text('Pilih nomor kartu (mis. VIS-01)'),
+                items: _availableCards
+                    .map(
+                      (card) => DropdownMenuItem<String>(
+                        value: card.id,
+                        child: Text(
+                          '${card.cardNumber} — Tersedia',
+                          style: AppTheme.mono(
+                            color: p.textPrimary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: _selectSingleCardFromDropdown,
+              ),
+            ] else ...[
+              Builder(
+                builder: (context) {
+                  final remaining = _availableCards
+                      .where((c) => !_selectedCardIds.contains(c.id))
+                      .toList();
                   final isDarurat = _category == VisitCategory.darurat;
                   final activeTint = isDarurat ? p.dangerTint : p.accentTint;
                   final activeBorder = isDarurat ? p.danger : p.accent;
                   final activeInk = isDarurat ? p.danger : p.accentInk;
-                  return FilterChip(
-                    showCheckmark: false,
-                    selected: isPicked,
-                    selectedColor: activeTint,
-                    side: BorderSide(
-                      color: isPicked ? activeBorder : p.border,
-                      width: isPicked ? 1.2 : 1,
-                    ),
-                    label: Text(
-                      card.cardNumber,
-                      style: AppTheme.mono(
-                        color: isPicked ? activeInk : p.textPrimary,
-                        fontSize: 12,
-                        fontWeight:
-                            isPicked ? FontWeight.w600 : FontWeight.w500,
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        key: ValueKey(
+                          'multi-card-${_selectedCardIds.length}-${remaining.length}',
+                        ),
+                        initialValue: null,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          labelText: _isCollectiveCard
+                              ? 'Nomor kartu VISITOR perwakilan (opsional)'
+                              : 'Pilih / tambah nomor kartu VISITOR',
+                          prefixIcon:
+                              const Icon(LucideIcons.creditCard, size: 16),
+                        ),
+                        hint: Text(
+                          remaining.isEmpty
+                              ? 'Semua kartu tersedia sudah dipilih'
+                              : 'Pilih nomor kartu untuk ditambahkan',
+                        ),
+                        items: remaining
+                            .map(
+                              (card) => DropdownMenuItem<String>(
+                                value: card.id,
+                                child: Text(
+                                  '${card.cardNumber} — Tersedia',
+                                  style: AppTheme.mono(
+                                    color: p.textPrimary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged:
+                            remaining.isEmpty ? null : _addCardFromDropdown,
                       ),
-                    ),
-                    onSelected: (_) => _toggleCard(card),
+                      if (_selectedCards.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _selectedCards.map((card) {
+                            return Container(
+                              padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                              decoration: BoxDecoration(
+                                color: activeTint,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: activeBorder),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    card.cardNumber,
+                                    style: AppTheme.mono(
+                                      color: activeInk,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  InkWell(
+                                    onTap: () => _removeSelectedCard(card.id),
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: Icon(
+                                      LucideIcons.x,
+                                      size: 14,
+                                      color: activeInk,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ],
                   );
-                }).toList(),
+                },
               ),
+            ],
           ],
         ],
       ),

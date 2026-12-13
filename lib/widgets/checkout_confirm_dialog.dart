@@ -24,25 +24,21 @@ class CheckOutConfirmDialog extends StatefulWidget {
     super.key,
     required this.visit,
     required this.overstayHours,
-    this.fromQrScan = false,
   });
 
   final Visit visit;
   final int overstayHours;
-  final bool fromQrScan;
 
   static Future<CheckOutDialogResult> show(
     BuildContext context, {
     required Visit visit,
     required int overstayHours,
-    bool fromQrScan = false,
   }) async {
     final result = await showDialog<CheckOutDialogResult>(
       context: context,
       builder: (_) => CheckOutConfirmDialog(
         visit: visit,
         overstayHours: overstayHours,
-        fromQrScan: fromQrScan,
       ),
     );
     return result ?? const CheckOutDialogResult(confirmed: false);
@@ -83,45 +79,12 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  VisitorCardBadge(
-                    cardNumber: v.displayCardTag,
-                    tone: (isOverstay || isDarurat)
-                        ? BadgeTone.overstay
-                        : BadgeTone.active,
-                    large: true,
-                  ),
-                  const SizedBox(width: 12),
-                  if (widget.fromQrScan)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.successTint,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            LucideIcons.scanLine,
-                            size: 13,
-                            color: p.success,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'QR Terverifikasi',
-                            style: textTheme.labelSmall?.copyWith(
-                              color: p.success,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+              VisitorCardBadge(
+                cardNumber: v.displayCardTag,
+                tone: (isOverstay || isDarurat)
+                    ? BadgeTone.overstay
+                    : BadgeTone.active,
+                large: true,
               ),
               const SizedBox(height: 16),
               Text(

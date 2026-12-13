@@ -44,10 +44,9 @@ dependencies:
   intl: ^0.20.3
   pdf: ^3.13.1
   printing: ^5.15.1
-  qr_flutter: ^4.1.0
-  mobile_scanner: ^7.5.1
   image_picker: ^1.2.4
   flutter_image_compress: ^2.5.1
+  web: ^1.1.2
 
 dev_dependencies:
   flutter_test:

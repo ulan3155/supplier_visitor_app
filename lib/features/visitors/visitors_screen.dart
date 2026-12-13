@@ -503,11 +503,17 @@ class _VisitorProfileDialog extends StatefulWidget {
 class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
   static const List<String> _vehicleTypes = [
     '',
+    'Tanpa Kendaraan',
     'Motor',
     'Mobil',
+    'Pick-up / Mobil Box',
+    'Truk / Kendaraan Berat',
+    'Bus / Minibus',
+    'Ambulans / Damkar / Dinas',
+    'Sepeda',
     'Pick-up',
     'Truk',
-    'Tanpa Kendaraan',
+    'Lainnya',
   ];
 
   final _picker = ImagePicker();
