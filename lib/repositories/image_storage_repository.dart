@@ -5,9 +5,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/app_config.dart';
 
 enum EvidenceType {
-  ktp('ktp', 'Foto KTP Jaminan'),
+  ktp('ktp', 'Foto Tanda Pengenal Jaminan'),
   kendaraan('kendaraan', 'Foto Kendaraan / Tamu'),
-  ktpJangkaPanjang('ktp_long_term', 'Foto KTP (Jangka Panjang)'),
+  ktpJangkaPanjang('ktp_long_term', 'Foto Tanda Pengenal (Jangka Panjang)'),
   wajahJangkaPanjang('wajah_long_term', 'Foto Wajah (Jangka Panjang)'),
   platJangkaPendek('plat_short_term', 'Foto Plat Nomor (Terbaru)'),
   kendaraanJangkaPendek('kendaraan_short_term', 'Foto Kendaraan (Terbaru)');

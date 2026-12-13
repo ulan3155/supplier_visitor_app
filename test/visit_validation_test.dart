@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supplier_visitor_app/core/utils/date_formatters.dart';
+import 'package:supplier_visitor_app/models/identity_type.dart';
 import 'package:supplier_visitor_app/models/visit.dart';
 
 void main() {
@@ -44,6 +45,38 @@ void main() {
       final result = VisitValidator.validateDraft(valid);
       expect(result.isValid, isTrue);
       expect(result.fieldErrors, isEmpty);
+    });
+
+    test('supports SIM, Paspor, and requires label for Tanda Pengenal Lainnya', () {
+      const simVisit = VisitDraft(
+        visitorName: 'Rina',
+        companyName: 'PT Maju',
+        phoneNumber: '081234567890',
+        visitPurpose: 'Meeting',
+        guaranteedIdType: IdentityType.sim,
+        ktpGuaranteed: true,
+        visitorCardId: 'VIS-02',
+        visitorCardNumber: 'VIS-02',
+      );
+      expect(VisitValidator.validateDraft(simVisit).isValid, isTrue);
+
+      const otherMissingLabel = VisitDraft(
+        visitorName: 'Rina',
+        companyName: 'PT Maju',
+        phoneNumber: '081234567890',
+        visitPurpose: 'Meeting',
+        guaranteedIdType: IdentityType.lainnya,
+        guaranteedIdTypeOther: '',
+        ktpGuaranteed: true,
+        visitorCardId: 'VIS-02',
+        visitorCardNumber: 'VIS-02',
+      );
+      final missingRes = VisitValidator.validateDraft(otherMissingLabel);
+      expect(missingRes.isValid, isFalse);
+      expect(missingRes.fieldErrors.containsKey('guaranteedIdTypeOther'), isTrue);
+
+      expect(IdentityType.paspor.displayLabel(), 'Paspor');
+      expect(IdentityType.lainnya.displayLabel('KTA TNI'), 'KTA TNI');
     });
   });
 

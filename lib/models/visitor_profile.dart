@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'identity_type.dart';
+
 enum VisitorStatus {
   aktif,
   blacklist,
@@ -23,13 +25,14 @@ enum VisitorStatus {
 }
 
 /// Master Visitor Profile storing:
-/// 1) Identity & verification (Admin/Supervisor-controlled)
-/// 2) Long-term photos (KTP, Face — Admin/Supervisor-controlled)
+/// 1) Identity (KTP / SIM / Paspor / KITAS / ID Card / lainnya) & verification (Admin/Supervisor-controlled)
+/// 2) Long-term photos (ID document, Face — Admin/Supervisor-controlled)
 /// 3) Active vehicle & Short-term photos (Plat nomor, Kendaraan — updated on visits)
 class VisitorProfile {
   const VisitorProfile({
     required this.id,
     required this.fullName,
+    required this.idType,
     required this.nik,
     required this.companyName,
     required this.activePhone,
@@ -40,6 +43,7 @@ class VisitorProfile {
     required this.updatedAt,
     required this.createdByUid,
     required this.updatedByUid,
+    this.idTypeOther = '',
     this.address = '',
     this.vehicleType = '',
     this.vehicleBrandModel = '',
@@ -56,6 +60,10 @@ class VisitorProfile {
 
   final String id;
   final String fullName;
+  final IdentityType idType;
+  final String idTypeOther;
+
+  /// Identity document number (NIK KTP, No. SIM, No. Paspor, etc.).
   final String nik;
   final String companyName;
   final String activePhone;
@@ -85,6 +93,7 @@ class VisitorProfile {
   final String createdByUid;
   final String updatedByUid;
 
+  String get idLabel => idType.displayLabel(idTypeOther);
   bool get isBlacklisted => status == VisitorStatus.blacklist;
   bool get isInactive => status == VisitorStatus.nonaktif;
 
@@ -119,6 +128,8 @@ class VisitorProfile {
     return VisitorProfile(
       id: doc.id,
       fullName: (data['fullName'] as String?) ?? '',
+      idType: IdentityType.fromString(data['idType'] as String?),
+      idTypeOther: (data['idTypeOther'] as String?) ?? '',
       nik: (data['nik'] as String?) ?? '',
       companyName: (data['companyName'] as String?) ?? '',
       activePhone: (data['activePhone'] as String?) ?? '',
@@ -147,6 +158,8 @@ class VisitorProfile {
   Map<String, dynamic> toFirestore() {
     return {
       'fullName': fullName,
+      'idType': idType.value,
+      'idTypeOther': idTypeOther,
       'nik': nik,
       'companyName': companyName,
       'activePhone': activePhone,
@@ -183,3 +196,4 @@ class VisitorProfile {
     return null;
   }
 }
+

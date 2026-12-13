@@ -154,7 +154,7 @@ class QrCardPdfService {
                     ),
                   ),
                   pw.Text(
-                    'Scan QR di Pos Security saat pengembalian kartu untuk mengambil KTP jaminan',
+                    'Scan QR di Pos Security saat pengembalian kartu untuk mengambil tanda pengenal jaminan',
                     textAlign: pw.TextAlign.center,
                     style: const pw.TextStyle(fontSize: 7.5, color: textMuted),
                   ),

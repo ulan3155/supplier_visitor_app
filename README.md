@@ -1,7 +1,8 @@
 # PosGate — Aplikasi Keamanan Kunjungan Pos Security (Flutter Android + Web)
 
 Aplikasi pencatatan keamanan kunjungan tamu/vendor/kurir di Pos Security berbasis **Full Flutter (Android + Web)**, dilengkapi:
-- **Check-in Pengunjung** (identitas pengunjung, instansi/perusahaan, keperluan kunjungan, tujuan/menemui, jaminan KTP, plat kendaraan, foto KTP/kendaraan opsional, validasi wajib *Data lengkap?*).
+- **Check-in Pengunjung** (identitas pengunjung, instansi/perusahaan, keperluan kunjungan, tujuan/menemui, jaminan tanda pengenal KTP/SIM/Paspor/KITAS/ID Card/lainnya, plat kendaraan, foto bukti opsional, validasi wajib *Data lengkap?*).
+- **Master Data Visitor** (simpan data tanda pengenal KTP/SIM/Paspor/lainnya, no. HP aktif, kendaraan yang dipakai, status Aktif/Blacklist/Nonaktif, pemisahan foto jangka panjang & jangka pendek, serta hak akses khusus Supervisor/Admin).
 - **Master Kartu VISITOR Anti-Duplikat + QR Code (`VIS-01` s/d `VIS-20`)** + **Cetak PDF Kartu VISITOR QR** siap pakai.
 - **Scan QR Pengembalian (Check-out)** untuk mempercepat serah terima kartu VISITOR & pengembalian KTP jaminan.
 - **Dashboard & Riwayat Real-Time** dengan indikator **Overstay** (lewat batas jam atau beda hari).

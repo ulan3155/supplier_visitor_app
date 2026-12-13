@@ -258,7 +258,7 @@ class VisitDetailSheet extends StatelessWidget {
 
     final evidencePaths = <(String, String)>[
       if (visit.ktpPhotoPath != null && visit.ktpPhotoPath!.isNotEmpty)
-        ('KTP Jaminan', visit.ktpPhotoPath!),
+        ('Tanda Pengenal (${visit.guaranteedIdLabel})', visit.ktpPhotoPath!),
       if (visit.vehiclePhotoPath != null && visit.vehiclePhotoPath!.isNotEmpty)
         ('Kendaraan / Tamu', visit.vehiclePhotoPath!),
     ];
@@ -319,7 +319,7 @@ class VisitDetailSheet extends StatelessWidget {
                         visit.vehiclePlate.isEmpty ? '-' : visit.vehiclePlate,
                       ),
                       (
-                        'Jaminan KTP',
+                        'Jaminan ${visit.guaranteedIdLabel}',
                         visit.ktpReturned
                             ? 'Sudah dikembalikan'
                             : 'Ditahan di pos',

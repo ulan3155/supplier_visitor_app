@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../core/di/app_services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/app_user.dart';
+import '../../models/identity_type.dart';
 import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
 import '../../models/visitor_profile.dart';
@@ -15,7 +16,7 @@ import '../../widgets/qr_scanner_dialog.dart';
 import '../../widgets/visitor_card_badge.dart';
 
 /// Check-in screen (`Tambah Kunjungan`):
-/// Visitor identity -> Visit purpose & target -> KTP collateral ->
+/// Visitor identity -> Visit purpose & target -> ID collateral (KTP/SIM/Paspor/etc.) ->
 /// VISITOR card assignment (dropdown or QR scan) -> Validation (`Data lengkap?`).
 class CheckInScreen extends StatefulWidget {
   const CheckInScreen({
@@ -54,10 +55,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
   final _hostTargetCtrl = TextEditingController();
   final _vehiclePlateCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  final _idTypeOtherCtrl = TextEditingController();
 
   final ImagePicker _picker = ImagePicker();
   final Map<EvidenceType, Uint8List> _pendingPhotos = {};
 
+  IdentityType _guaranteedIdType = IdentityType.ktp;
   bool _ktpGuaranteed = false;
   String? _selectedCardId;
   VisitorProfile? _linkedVisitor;
@@ -73,6 +76,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     _hostTargetCtrl.dispose();
     _vehiclePlateCtrl.dispose();
     _notesCtrl.dispose();
+    _idTypeOtherCtrl.dispose();
     super.dispose();
   }
 
@@ -147,6 +151,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
       phoneNumber: _phoneCtrl.text,
       visitPurpose: _purposeCtrl.text,
       hostTarget: _hostTargetCtrl.text,
+      guaranteedIdType: _guaranteedIdType,
+      guaranteedIdTypeOther: _idTypeOtherCtrl.text,
       ktpGuaranteed: _ktpGuaranteed,
       visitorCardId: card?.id ?? '',
       visitorCardNumber: card?.cardNumber ?? '',
@@ -196,6 +202,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
         phoneNumber: _phoneCtrl.text,
         visitPurpose: _purposeCtrl.text,
         hostTarget: _hostTargetCtrl.text,
+        guaranteedIdType: _guaranteedIdType,
+        guaranteedIdTypeOther: _idTypeOtherCtrl.text,
         ktpGuaranteed: _ktpGuaranteed,
         visitorCardId: card!.id,
         visitorCardNumber: card.cardNumber,
@@ -254,7 +262,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
     _hostTargetCtrl.clear();
     _vehiclePlateCtrl.clear();
     _notesCtrl.clear();
+    _idTypeOtherCtrl.clear();
     setState(() {
+      _guaranteedIdType = IdentityType.ktp;
       _ktpGuaranteed = false;
       _selectedCardId = null;
       _linkedVisitor = null;
@@ -269,6 +279,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
       _visitorNameCtrl.text = v.fullName;
       _companyNameCtrl.text = v.companyName;
       _phoneCtrl.text = v.activePhone;
+      _guaranteedIdType = v.idType;
+      _idTypeOtherCtrl.text = v.idTypeOther;
       if (v.vehiclePlate.isNotEmpty) {
         _vehiclePlateCtrl.text = v.vehiclePlate;
       }
@@ -277,9 +289,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   void _applyRecentVisitor(Visit v) {
     setState(() {
+      _linkedVisitor = null;
       _visitorNameCtrl.text = v.visitorName;
       _companyNameCtrl.text = v.companyName;
       _phoneCtrl.text = v.phoneNumber;
+      _guaranteedIdType = v.guaranteedIdType;
+      _idTypeOtherCtrl.text = v.guaranteedIdTypeOther;
       if (v.vehiclePlate.isNotEmpty) {
         _vehiclePlateCtrl.text = v.vehiclePlate;
       }
@@ -303,6 +318,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
       }
     }
 
+    final activeIdLabel =
+        _guaranteedIdType.displayLabel(_idTypeOtherCtrl.text);
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Center(
@@ -314,7 +332,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
               Text('Tambah Kunjungan Visitor', style: textTheme.headlineMedium),
               const SizedBox(height: 4),
               Text(
-                'Catat identitas pengunjung, keperluan kunjungan, jaminan KTP, dan kartu VISITOR yang diserahkan.',
+                'Catat identitas pengunjung, keperluan kunjungan, jaminan tanda pengenal (KTP/SIM/Paspor/lainnya), dan kartu VISITOR yang diserahkan.',
                 style: textTheme.bodySmall,
               ),
               const SizedBox(height: 20),
@@ -517,14 +535,47 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Section 3: Jaminan KTP & Kartu VISITOR
+              // Section 3: Jaminan Tanda Pengenal & Kartu VISITOR
               _FormSection(
-                title: 'Jaminan KTP & kartu VISITOR',
+                title: 'Jaminan tanda pengenal & kartu VISITOR',
                 subtitle:
-                    'Hanya kartu berstatus Tersedia yang dapat dipilih untuk mencegah pemakaian ganda',
+                    'Pilih jenis tanda pengenal jaminan (KTP, SIM, Paspor, dll.) dan kartu VISITOR yang tersedia',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    _ResponsivePair(
+                      left: DropdownButtonFormField<IdentityType>(
+                        initialValue: _guaranteedIdType,
+                        decoration: const InputDecoration(
+                          labelText: 'Jenis tanda pengenal jaminan *',
+                        ),
+                        items: IdentityType.values
+                            .map(
+                              (t) => DropdownMenuItem(
+                                value: t,
+                                child: Text(t.label),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _guaranteedIdType = val);
+                          }
+                        },
+                      ),
+                      right: _guaranteedIdType == IdentityType.lainnya
+                          ? TextField(
+                              controller: _idTypeOtherCtrl,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                labelText: 'Sebutkan tanda pengenal *',
+                                hintText: 'Contoh: KTA, Kartu Pegawai',
+                                errorText: errors['guaranteedIdTypeOther'],
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    const SizedBox(height: 12),
                     Container(
                       decoration: BoxDecoration(
                         color: p.surfaceSubtle,
@@ -541,7 +592,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             setState(() => _ktpGuaranteed = v ?? false),
                         controlAffinity: ListTileControlAffinity.leading,
                         title: Text(
-                          'KTP pengunjung telah diterima sebagai jaminan di pos *',
+                          '$activeIdLabel pengunjung telah diterima sebagai jaminan di pos *',
                           style: textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
@@ -772,7 +823,10 @@ class _FormSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          Text(
+            title,
+            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 2),
           Text(subtitle, style: textTheme.bodySmall),
           const SizedBox(height: 16),

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/app_user.dart';
+import '../models/identity_type.dart';
 import '../models/visitor_profile.dart';
 
 class VisitorRepository {
@@ -27,6 +28,8 @@ class VisitorRepository {
   Future<VisitorProfile> createVisitor({
     String? forcedId,
     required String fullName,
+    required IdentityType idType,
+    String idTypeOther = '',
     required String nik,
     required String companyName,
     required String activePhone,
@@ -43,12 +46,18 @@ class VisitorRepository {
     String? plateShortTermPhotoPath,
     String? vehicleShortTermPhotoPath,
   }) async {
-    final cleanNik = nik.trim();
+    final cleanIdNumber = nik.trim();
+    final cleanIdOther = idType == IdentityType.lainnya ? idTypeOther.trim() : '';
+    final idLabel = idType.displayLabel(cleanIdOther);
+
     if (fullName.trim().isEmpty) {
       throw Exception('Nama lengkap visitor wajib diisi');
     }
-    if (cleanNik.length < 6) {
-      throw Exception('Nomor KTP / NIK minimal 6 karakter');
+    if (idType == IdentityType.lainnya && cleanIdOther.isEmpty) {
+      throw Exception('Sebutkan jenis tanda pengenal lainnya');
+    }
+    if (cleanIdNumber.length < 6) {
+      throw Exception('Nomor $idLabel minimal 6 karakter');
     }
     if (companyName.trim().isEmpty) {
       throw Exception('Instansi / perusahaan wajib diisi');
@@ -57,12 +66,12 @@ class VisitorRepository {
       throw Exception('Nomor HP aktif minimal 8 digit');
     }
 
-    final existingNik = await _visitorsRef
-        .where('nik', isEqualTo: cleanNik)
+    final existingId = await _visitorsRef
+        .where('nik', isEqualTo: cleanIdNumber)
         .limit(1)
         .get();
-    if (existingNik.docs.isNotEmpty) {
-      throw Exception('Visitor dengan NIK $cleanNik sudah terdaftar');
+    if (existingId.docs.isNotEmpty) {
+      throw Exception('Visitor dengan nomor $idLabel $cleanIdNumber sudah terdaftar');
     }
 
     final docRef = forcedId != null ? _visitorsRef.doc(forcedId) : _visitorsRef.doc();
@@ -74,7 +83,9 @@ class VisitorRepository {
     final profile = VisitorProfile(
       id: docRef.id,
       fullName: fullName.trim(),
-      nik: cleanNik,
+      idType: idType,
+      idTypeOther: cleanIdOther,
+      nik: cleanIdNumber,
       companyName: companyName.trim(),
       activePhone: activePhone.trim(),
       address: address.trim(),
@@ -151,11 +162,13 @@ class VisitorRepository {
   }
 
   /// Full update including Admin/Supervisor-only identity, status, verification,
-  /// and long-term photos (KTP & Face).
+  /// and long-term photos (ID document & Face).
   Future<void> updateByAdmin({
     required VisitorProfile existing,
     required AppUser actor,
     required String fullName,
+    required IdentityType idType,
+    String idTypeOther = '',
     required String nik,
     required String companyName,
     required String activePhone,
@@ -174,6 +187,10 @@ class VisitorRepository {
     if (!actor.isAdmin) {
       throw Exception('Hanya Admin / Supervisor yang dapat mengubah data ini');
     }
+    final cleanIdOther = idType == IdentityType.lainnya ? idTypeOther.trim() : '';
+    if (idType == IdentityType.lainnya && cleanIdOther.isEmpty) {
+      throw Exception('Sebutkan jenis tanda pengenal lainnya');
+    }
 
     final normalizedPlate = vehiclePlate.trim().toUpperCase();
     final plates = <String>[...existing.knownPlates];
@@ -191,6 +208,8 @@ class VisitorRepository {
 
     await _visitorsRef.doc(existing.id).update({
       'fullName': fullName.trim(),
+      'idType': idType.value,
+      'idTypeOther': cleanIdOther,
       'nik': nik.trim(),
       'companyName': companyName.trim(),
       'activePhone': activePhone.trim(),
@@ -259,3 +278,4 @@ class VisitorRepository {
     await _visitorsRef.doc(visitor.id).delete();
   }
 }
+

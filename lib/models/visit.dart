@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/utils/date_formatters.dart';
+import 'identity_type.dart';
 
 enum VisitStatus {
   dipinjam,
@@ -35,6 +36,8 @@ class Visit {
     required this.ktpReturned,
     required this.cardReturned,
     required this.updatedAt,
+    this.guaranteedIdType = IdentityType.ktp,
+    this.guaranteedIdTypeOther = '',
     this.hostTarget = '',
     this.checkOutAt,
     this.checkOutOfficerId,
@@ -51,6 +54,8 @@ class Visit {
   final String phoneNumber;
   final String visitPurpose;
   final String hostTarget;
+  final IdentityType guaranteedIdType;
+  final String guaranteedIdTypeOther;
   final bool ktpGuaranteed;
   final String visitorCardId;
   final String visitorCardNumber;
@@ -68,6 +73,9 @@ class Visit {
   final bool ktpReturned;
   final bool cardReturned;
   final DateTime updatedAt;
+
+  String get guaranteedIdLabel =>
+      guaranteedIdType.displayLabel(guaranteedIdTypeOther);
 
   bool get isActive => status == VisitStatus.dipinjam;
 
@@ -99,6 +107,9 @@ class Visit {
       phoneNumber: (data['phoneNumber'] as String?) ?? '',
       visitPurpose: (data['visitPurpose'] as String?) ?? '',
       hostTarget: (data['hostTarget'] as String?) ?? '',
+      guaranteedIdType:
+          IdentityType.fromString(data['guaranteedIdType'] as String?),
+      guaranteedIdTypeOther: (data['guaranteedIdTypeOther'] as String?) ?? '',
       ktpGuaranteed: (data['ktpGuaranteed'] as bool?) ?? true,
       visitorCardId: (data['visitorCardId'] as String?) ?? '',
       visitorCardNumber: (data['visitorCardNumber'] as String?) ?? '',
@@ -127,6 +138,10 @@ class Visit {
       phoneNumber: (row['phone_number'] as String?) ?? '',
       visitPurpose: (row['visit_purpose'] as String?) ?? '',
       hostTarget: (row['host_target'] as String?) ?? '',
+      guaranteedIdType:
+          IdentityType.fromString(row['guaranteed_id_type'] as String?),
+      guaranteedIdTypeOther:
+          (row['guaranteed_id_type_other'] as String?) ?? '',
       ktpGuaranteed: (row['ktp_guaranteed'] as bool?) ?? true,
       visitorCardId: (row['visitor_card_id'] as String?) ?? '',
       visitorCardNumber: (row['visitor_card_number'] as String?) ?? '',
@@ -154,6 +169,8 @@ class Visit {
       'phoneNumber': phoneNumber,
       'visitPurpose': visitPurpose,
       'hostTarget': hostTarget,
+      'guaranteedIdType': guaranteedIdType.value,
+      'guaranteedIdTypeOther': guaranteedIdTypeOther,
       'ktpGuaranteed': ktpGuaranteed,
       'visitorCardId': visitorCardId,
       'visitorCardNumber': visitorCardNumber,
@@ -193,6 +210,8 @@ class VisitDraft {
     required this.ktpGuaranteed,
     required this.visitorCardId,
     required this.visitorCardNumber,
+    this.guaranteedIdType = IdentityType.ktp,
+    this.guaranteedIdTypeOther = '',
     this.hostTarget = '',
     this.vehiclePlate = '',
     this.notes = '',
@@ -205,6 +224,8 @@ class VisitDraft {
   final String phoneNumber;
   final String visitPurpose;
   final String hostTarget;
+  final IdentityType guaranteedIdType;
+  final String guaranteedIdTypeOther;
   final bool ktpGuaranteed;
   final String visitorCardId;
   final String visitorCardNumber;
@@ -246,9 +267,15 @@ class VisitValidator {
     if (draft.visitPurpose.trim().isEmpty) {
       errors['visitPurpose'] = 'Keperluan kunjungan wajib diisi';
     }
+    if (draft.guaranteedIdType == IdentityType.lainnya &&
+        draft.guaranteedIdTypeOther.trim().isEmpty) {
+      errors['guaranteedIdTypeOther'] = 'Sebutkan jenis tanda pengenal lainnya';
+    }
     if (!draft.ktpGuaranteed) {
+      final label = draft.guaranteedIdType
+          .displayLabel(draft.guaranteedIdTypeOther);
       errors['ktpGuaranteed'] =
-          'Jaminan KTP pengunjung harus diterima terlebih dahulu';
+          'Jaminan $label pengunjung harus diterima terlebih dahulu';
     }
     if (draft.visitorCardId.trim().isEmpty ||
         draft.visitorCardNumber.trim().isEmpty) {

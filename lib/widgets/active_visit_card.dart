@@ -150,7 +150,7 @@ class ActiveVisitCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'KTP di Pos · ${visit.checkInOfficerName}',
+                    'Jaminan ${visit.guaranteedIdLabel} · ${visit.checkInOfficerName}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelSmall,

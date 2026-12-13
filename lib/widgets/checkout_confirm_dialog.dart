@@ -101,7 +101,7 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
               Text('Konfirmasi pengembalian kartu', style: textTheme.titleLarge),
               const SizedBox(height: 4),
               Text(
-                'Pastikan kartu VISITOR diterima kembali dan KTP jaminan sudah diserahkan ke pengunjung.',
+                'Pastikan kartu VISITOR diterima kembali dan jaminan ${v.guaranteedIdLabel} sudah diserahkan ke pengunjung.',
                 style: textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
@@ -157,7 +157,7 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
                 controlAffinity: ListTileControlAffinity.leading,
                 dense: true,
                 title: Text(
-                  'KTP jaminan sudah diserahkan kembali ke pengunjung',
+                  'Jaminan ${v.guaranteedIdLabel} sudah diserahkan kembali ke pengunjung',
                   style: textTheme.bodyMedium,
                 ),
               ),

@@ -8,6 +8,7 @@ import '../../core/di/app_services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatters.dart';
 import '../../models/app_user.dart';
+import '../../models/identity_type.dart';
 import '../../models/visitor_profile.dart';
 import '../../repositories/image_storage_repository.dart';
 import '../../widgets/visitor_card_badge.dart';
@@ -63,6 +64,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
         final q = _query.trim().toLowerCase();
         return v.fullName.toLowerCase().contains(q) ||
             v.nik.toLowerCase().contains(q) ||
+            v.idLabel.toLowerCase().contains(q) ||
             v.companyName.toLowerCase().contains(q) ||
             v.activePhone.toLowerCase().contains(q) ||
             v.vehiclePlate.toLowerCase().contains(q) ||
@@ -119,7 +121,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                     child: TextField(
                       onChanged: (val) => setState(() => _query = val),
                       decoration: const InputDecoration(
-                        hintText: 'Cari nama, NIK, instansi, no. HP, plat',
+                        hintText: 'Cari nama, KTP/SIM/Paspor, instansi, HP, plat',
                         prefixIcon: Icon(LucideIcons.search, size: 16),
                       ),
                     ),
@@ -176,7 +178,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Simpan data KTP, no. HP aktif, kendaraan, serta foto jangka panjang & jangka pendek visitor di sini.',
+                        'Simpan data tanda pengenal (KTP/SIM/Paspor/lainnya), no. HP aktif, kendaraan, serta foto jangka panjang & jangka pendek visitor di sini.',
                         style: textTheme.bodySmall,
                         textAlign: TextAlign.center,
                       ),
@@ -267,11 +269,15 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                                         color: p.textMuted,
                                       ),
                                       const SizedBox(width: 6),
-                                      Text(
-                                        'NIK ${v.nik}',
-                                        style: AppTheme.mono(
-                                          color: p.textSecondary,
-                                          fontSize: 12,
+                                      Expanded(
+                                        child: Text(
+                                          '${v.idLabel} · ${v.nik}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTheme.mono(
+                                            color: p.textSecondary,
+                                            fontSize: 12,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -386,6 +392,7 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
   final _picker = ImagePicker();
 
   late TextEditingController _nameCtrl;
+  late TextEditingController _idTypeOtherCtrl;
   late TextEditingController _nikCtrl;
   late TextEditingController _companyCtrl;
   late TextEditingController _phoneCtrl;
@@ -394,6 +401,7 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
   late TextEditingController _plateCtrl;
   late TextEditingController _notesCtrl;
 
+  late IdentityType _idType;
   late String _vehicleType;
   late VisitorStatus _status;
   late bool _isVerified;
@@ -414,6 +422,8 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
     super.initState();
     final e = widget.existing;
     _nameCtrl = TextEditingController(text: e?.fullName ?? '');
+    _idType = e?.idType ?? IdentityType.ktp;
+    _idTypeOtherCtrl = TextEditingController(text: e?.idTypeOther ?? '');
     _nikCtrl = TextEditingController(text: e?.nik ?? '');
     _companyCtrl = TextEditingController(text: e?.companyName ?? '');
     _phoneCtrl = TextEditingController(text: e?.activePhone ?? '');
@@ -431,6 +441,7 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
   @override
   void dispose() {
     _nameCtrl.dispose();
+    _idTypeOtherCtrl.dispose();
     _nikCtrl.dispose();
     _companyCtrl.dispose();
     _phoneCtrl.dispose();
@@ -500,6 +511,8 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
         await widget.services.visitorRepository.createVisitor(
           forcedId: visitorId,
           fullName: _nameCtrl.text,
+          idType: _idType,
+          idTypeOther: _idTypeOtherCtrl.text,
           nik: _nikCtrl.text,
           companyName: _companyCtrl.text,
           activePhone: _phoneCtrl.text,
@@ -521,6 +534,8 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
           existing: widget.existing!,
           actor: widget.currentUser,
           fullName: _nameCtrl.text,
+          idType: _idType,
+          idTypeOther: _idTypeOtherCtrl.text,
           nik: _nikCtrl.text,
           companyName: _companyCtrl.text,
           activePhone: _phoneCtrl.text,
@@ -577,7 +592,7 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus data visitor'),
         content: Text(
-          'Hapus profil ${existing.fullName} (NIK ${existing.nik}) secara permanen?',
+          'Hapus profil ${existing.fullName} (${existing.idLabel} ${existing.nik}) secara permanen?',
         ),
         actions: [
           OutlinedButton(
@@ -627,7 +642,7 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
                         ),
                         if (_isEditing && !_isAdmin)
                           Text(
-                            'Mode Petugas Security: identitas KTP & foto jangka panjang dikunci (khusus Supervisor / Admin)',
+                            'Mode Petugas Security: tanda pengenal & foto jangka panjang dikunci (khusus Supervisor / Admin)',
                             style: textTheme.labelSmall?.copyWith(
                               color: p.accentInk,
                             ),
@@ -665,10 +680,10 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
                       const SizedBox(height: 16),
                     ],
 
-                    // 1. Identitas Visitor
+                    // 1. Tanda Pengenal & Profil
                     _sectionHeader(
                       context,
-                      title: 'Identitas KTP & profil',
+                      title: 'Tanda pengenal & profil',
                       badge: _isEditing
                           ? 'Khusus Supervisor / Admin'
                           : 'Data awal',
@@ -678,28 +693,73 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
                       controller: _nameCtrl,
                       enabled: _canEditLongTerm,
                       decoration: const InputDecoration(
-                        labelText: 'Nama lengkap sesuai KTP *',
+                        labelText: 'Nama lengkap sesuai tanda pengenal *',
                       ),
                     ),
                     const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
+                          child: DropdownButtonFormField<IdentityType>(
+                            initialValue: _idType,
+                            decoration: const InputDecoration(
+                              labelText: 'Jenis tanda pengenal *',
+                            ),
+                            items: IdentityType.values
+                                .map(
+                                  (t) => DropdownMenuItem(
+                                    value: t,
+                                    child: Text(t.label),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: _canEditLongTerm
+                                ? (val) {
+                                    if (val != null) {
+                                      setState(() => _idType = val);
+                                    }
+                                  }
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
                           child: TextField(
                             controller: _nikCtrl,
                             enabled: _canEditLongTerm,
-                            keyboardType: TextInputType.number,
                             style: AppTheme.mono(
                               color: p.textPrimary,
                               fontSize: 13,
                             ),
-                            decoration: const InputDecoration(
-                              labelText: 'No. KTP / NIK *',
-                              hintText: '3201xxxxxxxxxxxx',
+                            decoration: InputDecoration(
+                              labelText:
+                                  'Nomor ${_idType.displayLabel(_idTypeOtherCtrl.text)} *',
+                              hintText: switch (_idType) {
+                                IdentityType.ktp => '3201xxxxxxxxxxxx',
+                                IdentityType.sim => '9802xxxxxxxx',
+                                IdentityType.paspor => 'C1234567',
+                                _ => 'Nomor identitas resmi',
+                              },
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                      ],
+                    ),
+                    if (_idType == IdentityType.lainnya) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _idTypeOtherCtrl,
+                        enabled: _canEditLongTerm,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Sebutkan jenis tanda pengenal *',
+                          hintText: 'Contoh: KTA TNI/Polri, Kartu Pegawai, dll.',
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
                         Expanded(
                           child: TextField(
                             controller: _companyCtrl,
@@ -709,15 +769,17 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
                             ),
                           ),
                         ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: _addressCtrl,
+                            enabled: _canEditLongTerm,
+                            decoration: const InputDecoration(
+                              labelText: 'Alamat (opsional)',
+                            ),
+                          ),
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _addressCtrl,
-                      enabled: _canEditLongTerm,
-                      decoration: const InputDecoration(
-                        labelText: 'Alamat (opsional)',
-                      ),
                     ),
 
                     if (_isAdmin) ...[
@@ -752,7 +814,7 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
                               contentPadding: EdgeInsets.zero,
                               controlAffinity: ListTileControlAffinity.leading,
                               title: Text(
-                                'KTP terverifikasi',
+                                'Identitas terverifikasi',
                                 style: textTheme.bodyMedium,
                               ),
                             ),
@@ -881,7 +943,7 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
                       context,
                       title: 'Foto jangka panjang (identitas tetap)',
                       badge: _canEditLongTerm
-                          ? 'KTP & wajah visitor'
+                          ? 'Tanda pengenal & wajah visitor'
                           : 'Terkunci · Khusus Supervisor / Admin',
                     ),
                     const SizedBox(height: 12),
@@ -1105,3 +1167,4 @@ class _VisitorProfileDialogState extends State<_VisitorProfileDialog> {
     );
   }
 }
+

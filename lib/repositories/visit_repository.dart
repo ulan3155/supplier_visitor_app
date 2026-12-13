@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/utils/qr_payload.dart';
 import '../models/app_user.dart';
+import '../models/identity_type.dart';
 import '../models/visit.dart';
 import '../models/visitor_card.dart';
 
@@ -97,6 +98,10 @@ class FirestoreVisitRepository implements VisitRepository {
         phoneNumber: draft.phoneNumber.trim(),
         visitPurpose: draft.visitPurpose.trim(),
         hostTarget: draft.hostTarget.trim(),
+        guaranteedIdType: draft.guaranteedIdType,
+        guaranteedIdTypeOther: draft.guaranteedIdType == IdentityType.lainnya
+            ? draft.guaranteedIdTypeOther.trim()
+            : '',
         ktpGuaranteed: draft.ktpGuaranteed,
         visitorCardId: card.id,
         visitorCardNumber: card.cardNumber,
@@ -278,6 +283,11 @@ class SupabaseVisitRepository implements VisitRepository {
         'p_phone_number': draft.phoneNumber.trim(),
         'p_visit_purpose': draft.visitPurpose.trim(),
         'p_host_target': draft.hostTarget.trim(),
+        'p_guaranteed_id_type': draft.guaranteedIdType.value,
+        'p_guaranteed_id_type_other':
+            draft.guaranteedIdType == IdentityType.lainnya
+                ? draft.guaranteedIdTypeOther.trim()
+                : '',
         'p_ktp_guaranteed': draft.ktpGuaranteed,
         'p_visitor_card_id': draft.visitorCardId,
         'p_check_in_officer_id': officer.uid,

@@ -208,7 +208,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Catat setiap tamu, vendor, atau kurir yang masuk, tukar KTP dengan kartu VISITOR berkode QR, pantau durasi kunjungan, dan cetak laporan.',
+          'Catat setiap tamu, vendor, atau kurir yang masuk, tukar tanda pengenal (KTP/SIM/Paspor/lainnya) dengan kartu VISITOR berkode QR, pantau durasi kunjungan, dan cetak laporan.',
           style: textTheme.bodyMedium?.copyWith(color: p.textSecondary),
         ),
         const SizedBox(height: 24),
@@ -259,7 +259,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   Icon(LucideIcons.qrCode, size: 15, color: p.textMuted),
                   const SizedBox(width: 8),
                   Text(
-                    'Scan QR saat pengembalian untuk serah terima KTP',
+                    'Scan QR saat pengembalian untuk serah terima tanda pengenal',
                     style: textTheme.labelSmall,
                   ),
                 ],

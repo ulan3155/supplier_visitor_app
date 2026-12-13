@@ -33,6 +33,8 @@ rules_version = '2';
 //   - visitPurpose: string (required, 1..200 chars)
 //   - hostTarget: string (required key, 0..120 chars)
 //   - ktpGuaranteed: bool (required; must be true on create)
+//   - guaranteedIdType: string (required, enum: 'ktp' | 'sim' | 'paspor' | 'kitas' | 'idCard' | 'kartuPelajar' | 'lainnya')
+//   - guaranteedIdTypeOther: string (required key, 0..60 chars)
 //   - visitorCardId: string (required, 1..60 chars)
 //   - visitorCardNumber: string (required, 2..30 chars)
 //   - checkInAt: timestamp (required, immutable)
@@ -63,6 +65,8 @@ rules_version = '2';
 // Document ID: {visitorId} (Master Data Visitor / Pengunjung)
 // Fields:
 //   - fullName: string (required, 1..120 chars; admin-only mutable)
+//   - idType: string (required, enum: 'ktp' | 'sim' | 'paspor' | 'kitas' | 'idCard' | 'kartuPelajar' | 'lainnya'; admin-only mutable)
+//   - idTypeOther: string (required key, 0..60 chars; admin-only mutable)
 //   - nik: string (required, 6..32 chars; admin-only mutable)
 //   - companyName: string (required, 1..150 chars; admin-only mutable)
 //   - activePhone: string (required, 6..30 chars)
@@ -157,6 +161,11 @@ service cloud.firestore {
           !value.matches(".*\\.\\..*"));
     }
 
+    function isValidIdType(value) {
+      return value is string &&
+        value in ['ktp', 'sim', 'paspor', 'kitas', 'idCard', 'kartuPelajar', 'lainnya'];
+    }
+
     // ===============================================================
     // Domain Validators (Called in BOTH create and update rules)
     // ===============================================================
@@ -212,6 +221,8 @@ service cloud.firestore {
         'visitPurpose',
         'hostTarget',
         'ktpGuaranteed',
+        'guaranteedIdType',
+        'guaranteedIdTypeOther',
         'visitorCardId',
         'visitorCardNumber',
         'checkInAt',
@@ -237,6 +248,8 @@ service cloud.firestore {
         isValidString(data.visitPurpose, 1, 200) &&
         isValidString(data.hostTarget, 0, 120) &&
         data.ktpGuaranteed is bool &&
+        isValidIdType(data.guaranteedIdType) &&
+        isValidString(data.guaranteedIdTypeOther, 0, 60) &&
         isValidString(data.visitorCardId, 1, 60) &&
         isValidString(data.visitorCardNumber, 2, 30) &&
         data.checkInAt is timestamp &&
@@ -289,6 +302,8 @@ service cloud.firestore {
     function isValidVisitorProfile(data) {
       let allowedFields = [
         'fullName',
+        'idType',
+        'idTypeOther',
         'nik',
         'companyName',
         'activePhone',
@@ -315,6 +330,8 @@ service cloud.firestore {
       return hasOnlyAllowedFields(data, allowedFields) &&
         hasRequiredFields(data, allowedFields) &&
         isValidString(data.fullName, 1, 120) &&
+        isValidIdType(data.idType) &&
+        isValidString(data.idTypeOther, 0, 60) &&
         isValidString(data.nik, 6, 32) &&
         isValidString(data.companyName, 1, 150) &&
         isValidString(data.activePhone, 6, 30) &&

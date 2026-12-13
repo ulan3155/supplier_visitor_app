@@ -24,7 +24,39 @@ select
 from generate_series(1, 20) as i
 on conflict (id) do nothing;
 
--- 2. Tabel Kunjungan Keamanan Pos Security
+-- 2. Master Data Visitor (Identitas KTP/SIM/Paspor/Lainnya + Kendaraan + Foto)
+create table if not exists public.visitors (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null check (char_length(full_name) between 1 and 120),
+  id_type text not null default 'ktp'
+    check (id_type in ('ktp', 'sim', 'paspor', 'kitas', 'idCard', 'kartuPelajar', 'lainnya')),
+  id_type_other text not null default '',
+  nik text not null unique check (char_length(nik) between 6 and 32),
+  company_name text not null check (char_length(company_name) between 1 and 150),
+  active_phone text not null check (char_length(active_phone) between 6 and 30),
+  address text not null default '',
+  status text not null default 'aktif'
+    check (status in ('aktif', 'blacklist', 'nonaktif')),
+  is_verified boolean not null default false,
+  vehicle_type text not null default '',
+  vehicle_brand_model text not null default '',
+  vehicle_plate text not null default '',
+  known_plates text[] not null default '{}',
+  ktp_long_term_photo_path text null,
+  face_long_term_photo_path text null,
+  plate_short_term_photo_path text null,
+  vehicle_short_term_photo_path text null,
+  short_term_updated_at timestamptz null,
+  visit_count integer not null default 0,
+  last_visit_at timestamptz null,
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by_uid text not null,
+  updated_by_uid text not null
+);
+
+-- 3. Tabel Kunjungan Keamanan Pos Security
 create table if not exists public.kunjungan (
   id uuid primary key default gen_random_uuid(),
   visitor_name text not null check (char_length(visitor_name) between 1 and 120),
@@ -32,6 +64,9 @@ create table if not exists public.kunjungan (
   phone_number text not null check (char_length(phone_number) between 6 and 30),
   visit_purpose text not null check (char_length(visit_purpose) between 1 and 200),
   host_target text not null default '',
+  guaranteed_id_type text not null default 'ktp'
+    check (guaranteed_id_type in ('ktp', 'sim', 'paspor', 'kitas', 'idCard', 'kartuPelajar', 'lainnya')),
+  guaranteed_id_type_other text not null default '',
   ktp_guaranteed boolean not null default true,
   visitor_card_id text not null references public.kartu_visitor(id),
   visitor_card_number text not null,
@@ -62,13 +97,15 @@ create index if not exists idx_kunjungan_status_checkin
 create index if not exists idx_kunjungan_checkin_desc
   on public.kunjungan (check_in_at desc);
 
--- 3. Atomic RPC helpers for Check-in & Check-out
+-- 4. Atomic RPC helpers for Check-in & Check-out
 create or replace function public.checkin_visitor_visit(
   p_visitor_name text,
   p_company_name text,
   p_phone_number text,
   p_visit_purpose text,
   p_host_target text default '',
+  p_guaranteed_id_type text default 'ktp',
+  p_guaranteed_id_type_other text default '',
   p_ktp_guaranteed boolean default true,
   p_visitor_card_id text default '',
   p_check_in_officer_id text default '',
@@ -101,12 +138,15 @@ begin
 
   insert into public.kunjungan (
     visitor_name, company_name, phone_number, visit_purpose, host_target,
-    ktp_guaranteed, visitor_card_id, visitor_card_number,
+    guaranteed_id_type, guaranteed_id_type_other, ktp_guaranteed,
+    visitor_card_id, visitor_card_number,
     status, check_in_officer_id, check_in_officer_name,
     vehicle_plate, notes, ktp_photo_path, vehicle_photo_path
   ) values (
     p_visitor_name, p_company_name, p_phone_number, p_visit_purpose,
-    coalesce(p_host_target, ''), p_ktp_guaranteed, v_card.id, v_card.card_number,
+    coalesce(p_host_target, ''), coalesce(p_guaranteed_id_type, 'ktp'),
+    coalesce(p_guaranteed_id_type_other, ''), p_ktp_guaranteed,
+    v_card.id, v_card.card_number,
     'dipinjam', p_check_in_officer_id, p_check_in_officer_name,
     coalesce(p_vehicle_plate, ''), coalesce(p_notes, ''),
     p_ktp_photo_path, p_vehicle_photo_path
@@ -168,8 +208,9 @@ begin
 end;
 $$;
 
--- 4. Row Level Security (Firebase Third-Party Auth JWT: role = authenticated)
+-- 5. Row Level Security (Firebase Third-Party Auth JWT: role = authenticated)
 alter table public.kartu_visitor enable row level security;
+alter table public.visitors enable row level security;
 alter table public.kunjungan enable row level security;
 
 create policy "authenticated_read_cards"
@@ -178,13 +219,19 @@ create policy "authenticated_read_cards"
 create policy "authenticated_write_cards"
   on public.kartu_visitor for all to authenticated using (true) with check (true);
 
+create policy "authenticated_read_visitors"
+  on public.visitors for select to authenticated using (true);
+
+create policy "authenticated_write_visitors"
+  on public.visitors for all to authenticated using (true) with check (true);
+
 create policy "authenticated_read_visits"
   on public.kunjungan for select to authenticated using (true);
 
 create policy "authenticated_write_visits"
   on public.kunjungan for all to authenticated using (true) with check (true);
 
--- 5. Private Storage Bucket for Internal Evidence Photos (KTP, Kendaraan / Tamu)
+-- 6. Private Storage Bucket for Internal Evidence Photos (Tanda Pengenal, Wajah, Plat, Kendaraan)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'visit-evidence',
