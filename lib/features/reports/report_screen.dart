@@ -1,0 +1,393 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:printing/printing.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/date_formatters.dart';
+import '../../models/app_user.dart';
+import '../../models/pos_settings.dart';
+import '../../models/visit.dart';
+import '../../services/pdf_report_service.dart';
+import '../../widgets/visitor_card_badge.dart';
+
+class ReportScreen extends StatefulWidget {
+  const ReportScreen({
+    super.key,
+    required this.currentUser,
+    required this.visits,
+    required this.settings,
+  });
+
+  final AppUser currentUser;
+  final List<Visit> visits;
+  final PosSettings settings;
+
+  @override
+  State<ReportScreen> createState() => _ReportScreenState();
+}
+
+class _ReportScreenState extends State<ReportScreen> {
+  late DateTime _startDate;
+  late DateTime _endDate;
+  String _statusFilter = 'all';
+  bool _exporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _startDate = DateTime(now.year, now.month, now.day);
+    _endDate = DateTime(now.year, now.month, now.day);
+  }
+
+  void _applyPreset(int daysBack) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    setState(() {
+      _startDate = today.subtract(Duration(days: daysBack));
+      _endDate = today;
+    });
+  }
+
+  void _applyThisMonth() {
+    final now = DateTime.now();
+    setState(() {
+      _startDate = DateTime(now.year, now.month, 1);
+      _endDate = DateTime(now.year, now.month, now.day);
+    });
+  }
+
+  Future<void> _pickDateRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 2),
+      lastDate: DateTime(now.year + 1),
+      initialDateRange: DateTimeRange(start: _startDate, end: _endDate),
+    );
+    if (picked != null) {
+      setState(() {
+        _startDate = picked.start;
+        _endDate = picked.end;
+      });
+    }
+  }
+
+  List<Visit> get _filteredVisits {
+    final start = DateTime(_startDate.year, _startDate.month, _startDate.day);
+    final end = DateTime(
+      _endDate.year,
+      _endDate.month,
+      _endDate.day,
+      23,
+      59,
+      59,
+    );
+    return widget.visits.where((v) {
+      final local = v.checkInAt.toLocal();
+      if (local.isBefore(start) || local.isAfter(end)) return false;
+      if (_statusFilter == 'dipinjam' && !v.isActive) return false;
+      if (_statusFilter == 'selesai' && v.isActive) return false;
+      return true;
+    }).toList();
+  }
+
+  Future<void> _printOrExportPdf({required bool shareOnly}) async {
+    setState(() => _exporting = true);
+    try {
+      final bytes = await PdfReportService.buildReceivingReport(
+        visits: _filteredVisits,
+        settings: widget.settings,
+        startDate: _startDate,
+        endDate: _endDate,
+        generatedBy: widget.currentUser.name,
+      );
+      final fileName =
+          'laporan_penerimaan_${DateFormatters.dateShort(_startDate).replaceAll('/', '-')}.pdf';
+      if (shareOnly) {
+        await Printing.sharePdf(bytes: bytes, filename: fileName);
+      } else {
+        await Printing.layoutPdf(
+          name: fileName,
+          onLayout: (_) async => bytes,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal membuat laporan PDF: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    final rows = _filteredVisits;
+    final activeCount = rows.where((v) => v.isActive).length;
+    final doneCount = rows.where((v) => !v.isActive).length;
+    final overstayCount = rows
+        .where((v) => v.isOverstay(widget.settings.overstayHours))
+        .length;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1400),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Laporan Penerimaan Barang',
+                        style: textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Periode ${DateFormatters.date(_startDate)} s/d ${DateFormatters.date(_endDate)}',
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _exporting
+                            ? null
+                            : () => _printOrExportPdf(shareOnly: true),
+                        icon: const Icon(LucideIcons.download, size: 16),
+                        label: const Text('Export PDF'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _exporting
+                            ? null
+                            : () => _printOrExportPdf(shareOnly: false),
+                        icon: const Icon(LucideIcons.printer, size: 16),
+                        label: const Text('Cetak Laporan'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Date & status toolbar
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => _applyPreset(0),
+                    child: const Text('Hari ini'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _applyPreset(6),
+                    child: const Text('7 hari'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _applyThisMonth,
+                    child: const Text('Bulan ini'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _pickDateRange,
+                    icon: const Icon(LucideIcons.calendarRange, size: 15),
+                    label: const Text('Pilih rentang'),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Semua status'),
+                    selected: _statusFilter == 'all',
+                    onSelected: (_) => setState(() => _statusFilter = 'all'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Dipinjam'),
+                    selected: _statusFilter == 'dipinjam',
+                    onSelected: (_) =>
+                        setState(() => _statusFilter = 'dipinjam'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Selesai'),
+                    selected: _statusFilter == 'selesai',
+                    onSelected: (_) =>
+                        setState(() => _statusFilter = 'selesai'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+
+              // Moment 2: Official document preview sheet
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                  border: Border.all(color: p.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.settings.companyDisplayName,
+                                style: textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                widget.settings.siteLocation,
+                                style: textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              'Total: ${rows.length} kunjungan',
+                              style: AppTheme.mono(
+                                color: p.textPrimary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Dipinjam $activeCount · Selesai $doneCount · Overstay $overstayCount',
+                              style: textTheme.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(height: 2, color: p.accent),
+                    const SizedBox(height: 16),
+                    if (rows.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 36),
+                        child: Center(
+                          child: Text(
+                            'Tidak ada data penerimaan barang pada periode ini',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: p.textMuted,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: DataTable(
+                          headingRowColor:
+                              WidgetStatePropertyAll(p.surfaceSubtle),
+                          columnSpacing: 18,
+                          horizontalMargin: 12,
+                          columns: const [
+                            DataColumn(label: Text('No')),
+                            DataColumn(label: Text('Kartu')),
+                            DataColumn(label: Text('Supplier / PT')),
+                            DataColumn(label: Text('Barang')),
+                            DataColumn(label: Text('Masuk')),
+                            DataColumn(label: Text('Keluar')),
+                            DataColumn(label: Text('Status')),
+                          ],
+                          rows: List.generate(rows.length, (i) {
+                            final v = rows[i];
+                            final overstay =
+                                v.isOverstay(widget.settings.overstayHours);
+                            final tone = !v.isActive
+                                ? BadgeTone.completed
+                                : overstay
+                                    ? BadgeTone.overstay
+                                    : BadgeTone.active;
+                            return DataRow(
+                              cells: [
+                                DataCell(
+                                  Text(
+                                    '${i + 1}',
+                                    style: AppTheme.mono(
+                                      color: p.textMuted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  VisitorCardBadge(
+                                    cardNumber: v.visitorCardNumber,
+                                    tone: tone,
+                                  ),
+                                ),
+                                DataCell(
+                                  Text('${v.supplierName} (${v.companyName})'),
+                                ),
+                                DataCell(
+                                  Text(
+                                    v.quantitySummary == '-'
+                                        ? v.itemName
+                                        : '${v.itemName} (${v.quantitySummary})',
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    DateFormatters.dateTime(v.checkInAt),
+                                    style: AppTheme.mono(
+                                      color: p.textPrimary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  Text(
+                                    v.checkOutAt != null
+                                        ? DateFormatters.dateTime(v.checkOutAt!)
+                                        : '-',
+                                    style: AppTheme.mono(
+                                      color: p.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                DataCell(
+                                  StatusLabel(
+                                    label: overstay ? 'Overstay' : v.status.label,
+                                    tone: tone,
+                                  ),
+                                ),
+                              ],
+                            );
+                          }),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

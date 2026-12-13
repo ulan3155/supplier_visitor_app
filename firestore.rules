@@ -1,0 +1,429 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Supplier Visitor App (Pos Security)
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, == document ID, 1..128 chars)
+//   - name: string (required, 1..100 chars)
+//   - email: string (required, immutable, valid email, 3..150 chars)
+//   - role: string (required, enum: 'security' | 'admin')
+//   - isActive: bool (required)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Collection: kartu_visitor
+// Document ID: {cardId}
+// Fields:
+//   - cardNumber: string (required, 2..30 chars)
+//   - qrCode: string (required, 2..60 chars)
+//   - status: string (required, enum: 'tersedia' | 'dipinjam' | 'nonaktif')
+//   - activeVisitId: string | null (required key; 1..100 chars when 'dipinjam', null otherwise)
+//   - updatedAt: timestamp (required)
+//
+// Collection: kunjungan
+// Document ID: {visitId}
+// Fields:
+//   - supplierName: string (required, 1..120 chars)
+//   - companyName: string (required, 1..150 chars)
+//   - phoneNumber: string (required, 6..30 chars)
+//   - itemName: string (required, 1..200 chars)
+//   - ktpGuaranteed: bool (required; must be true on create)
+//   - visitorCardId: string (required, 1..60 chars)
+//   - visitorCardNumber: string (required, 2..30 chars)
+//   - checkInAt: timestamp (required, immutable)
+//   - checkOutAt: timestamp | null (required key; null when 'dipinjam', timestamp when 'selesai')
+//   - status: string (required, enum: 'dipinjam' | 'selesai')
+//   - checkInOfficerId: string (required, immutable, 1..128 chars, == auth.uid on create)
+//   - checkInOfficerName: string (required, 1..100 chars)
+//   - checkOutOfficerId: string | null (required key; null when 'dipinjam', 1..128 chars when 'selesai')
+//   - checkOutOfficerName: string | null (required key; null when 'dipinjam', 1..100 chars when 'selesai')
+//   - vehiclePlate: string (required key, 0..30 chars)
+//   - deliveryOrderNumber: string (required key, 0..80 chars)
+//   - itemQuantity: number | null (required key; >= 0 and <= 1000000000 when non-null)
+//   - itemUnit: string (required key, 0..30 chars)
+//   - notes: string (required key, 0..500 chars)
+//   - ktpPhotoPath: string | null (required key, max 300 chars, no path traversal)
+//   - itemPhotoPath: string | null (required key, max 300 chars, no path traversal)
+//   - deliveryOrderPhotoPath: string | null (required key, max 300 chars, no path traversal)
+//   - vehiclePhotoPath: string | null (required key, max 300 chars, no path traversal)
+//   - ktpReturned: bool (required; false when 'dipinjam', true when 'selesai')
+//   - cardReturned: bool (required; false when 'dipinjam', true when 'selesai')
+//   - updatedAt: timestamp (required)
+//
+// Collection: settings
+// Document ID: pos_config (only allowed document ID)
+// Fields:
+//   - overstayHours: number (required, 1..72)
+//   - companyDisplayName: string (required, 1..150 chars)
+//   - siteLocation: string (required key, 0..150 chars)
+//   - updatedAt: timestamp (required)
+//   - updatedBy: string (required, == auth.uid)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthenticated() {
+      return isSignedIn();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isActiveUser() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        userDoc().data.isActive == true;
+    }
+
+    function isAdmin() {
+      return isActiveUser() && userDoc().data.role == 'admin';
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidNullablePhotoPath(value, maxLen) {
+      return value == null ||
+        (value is string &&
+          value.size() <= maxLen &&
+          !value.matches(".*\\.\\..*"));
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      let allowedFields = [
+        'uid',
+        'name',
+        'email',
+        'role',
+        'isActive',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, allowedFields) &&
+        isValidString(data.uid, 1, 128) &&
+        data.uid == uid &&
+        isValidString(data.name, 1, 100) &&
+        isValidString(data.email, 3, 150) &&
+        isValidEmail(data.email) &&
+        data.role in ['security', 'admin'] &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVisitorCard(data) {
+      let allowedFields = [
+        'cardNumber',
+        'qrCode',
+        'status',
+        'activeVisitId',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, allowedFields) &&
+        isValidString(data.cardNumber, 2, 30) &&
+        isValidString(data.qrCode, 2, 60) &&
+        data.status in ['tersedia', 'dipinjam', 'nonaktif'] &&
+        (
+          (data.status == 'dipinjam' && isValidString(data.activeVisitId, 1, 100)) ||
+          (data.status in ['tersedia', 'nonaktif'] && data.activeVisitId == null)
+        ) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVisit(data) {
+      let allowedFields = [
+        'supplierName',
+        'companyName',
+        'phoneNumber',
+        'itemName',
+        'ktpGuaranteed',
+        'visitorCardId',
+        'visitorCardNumber',
+        'checkInAt',
+        'checkOutAt',
+        'status',
+        'checkInOfficerId',
+        'checkInOfficerName',
+        'checkOutOfficerId',
+        'checkOutOfficerName',
+        'vehiclePlate',
+        'deliveryOrderNumber',
+        'itemQuantity',
+        'itemUnit',
+        'notes',
+        'ktpPhotoPath',
+        'itemPhotoPath',
+        'deliveryOrderPhotoPath',
+        'vehiclePhotoPath',
+        'ktpReturned',
+        'cardReturned',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, allowedFields) &&
+        isValidString(data.supplierName, 1, 120) &&
+        isValidString(data.companyName, 1, 150) &&
+        isValidString(data.phoneNumber, 6, 30) &&
+        isValidString(data.itemName, 1, 200) &&
+        data.ktpGuaranteed is bool &&
+        isValidString(data.visitorCardId, 1, 60) &&
+        isValidString(data.visitorCardNumber, 2, 30) &&
+        data.checkInAt is timestamp &&
+        data.status in ['dipinjam', 'selesai'] &&
+        isValidString(data.checkInOfficerId, 1, 128) &&
+        isValidString(data.checkInOfficerName, 1, 100) &&
+        isValidString(data.vehiclePlate, 0, 30) &&
+        isValidString(data.deliveryOrderNumber, 0, 80) &&
+        (data.itemQuantity == null ||
+          (data.itemQuantity is number &&
+            data.itemQuantity >= 0 &&
+            data.itemQuantity <= 1000000000)) &&
+        isValidString(data.itemUnit, 0, 30) &&
+        isValidString(data.notes, 0, 500) &&
+        isValidNullablePhotoPath(data.ktpPhotoPath, 300) &&
+        isValidNullablePhotoPath(data.itemPhotoPath, 300) &&
+        isValidNullablePhotoPath(data.deliveryOrderPhotoPath, 300) &&
+        isValidNullablePhotoPath(data.vehiclePhotoPath, 300) &&
+        data.ktpReturned is bool &&
+        data.cardReturned is bool &&
+        data.updatedAt is timestamp &&
+        (
+          (data.status == 'dipinjam' &&
+            data.checkOutAt == null &&
+            data.checkOutOfficerId == null &&
+            data.checkOutOfficerName == null &&
+            data.ktpReturned == false &&
+            data.cardReturned == false) ||
+          (data.status == 'selesai' &&
+            data.checkOutAt is timestamp &&
+            isValidString(data.checkOutOfficerId, 1, 128) &&
+            isValidString(data.checkOutOfficerName, 1, 100) &&
+            data.ktpReturned == true &&
+            data.cardReturned == true)
+        );
+    }
+
+    function isValidPosConfig(data) {
+      let allowedFields = [
+        'overstayHours',
+        'companyDisplayName',
+        'siteLocation',
+        'updatedAt',
+        'updatedBy'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, allowedFields) &&
+        data.overstayHours is number &&
+        data.overstayHours >= 1 &&
+        data.overstayHours <= 72 &&
+        isValidString(data.companyDisplayName, 1, 150) &&
+        isValidString(data.siteLocation, 0, 150) &&
+        data.updatedAt is timestamp &&
+        isValidString(data.updatedBy, 1, 128) &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Users (RBAC profiles — PII isolated to owner and active admins)
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+
+      allow create: if isValidUser(request.resource.data, uid) && (
+        // Self-registration: strictly non-privileged 'security' role
+        (isOwner(uid) &&
+          uidUnchanged() &&
+          request.resource.data.role == 'security' &&
+          request.resource.data.isActive == true &&
+          (!('email' in request.auth.token) ||
+            !(request.auth.token.email is string) ||
+            request.resource.data.email.lower() == request.auth.token.email.lower())) ||
+        // Admin provisioning another account
+        isAdmin()
+      );
+
+      allow update: if isValidUser(request.resource.data, uid) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid', 'email', 'createdAt']) && (
+        // Self-update: active user may only update display name and timestamp
+        (isActiveUser() &&
+          isOwner(uid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt'])) ||
+        // Admin update: may manage name, role, active status (cannot demote/deactivate self)
+        (isAdmin() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name',
+            'role',
+            'isActive',
+            'updatedAt'
+          ]) &&
+          (request.auth.uid != uid ||
+            (request.resource.data.role == 'admin' &&
+              request.resource.data.isActive == true)))
+      );
+
+      // Preserve audit trail
+      allow delete: if false;
+    }
+
+    // 2. Visitor Cards (kartu_visitor)
+    match /kartu_visitor/{cardId} {
+      allow read: if isActiveUser();
+
+      allow create: if isAdmin() &&
+        isValidVisitorCard(request.resource.data) &&
+        request.resource.data.status in ['tersedia', 'nonaktif'] &&
+        request.resource.data.activeVisitId == null;
+
+      allow update: if isValidVisitorCard(request.resource.data) && (
+        // Active security/staff performing check-in lock or check-out release
+        (isActiveUser() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'activeVisitId',
+            'updatedAt'
+          ]) &&
+          resource.data.status != 'nonaktif' &&
+          (
+            (resource.data.status == 'tersedia' &&
+              request.resource.data.status == 'dipinjam' &&
+              isValidString(request.resource.data.activeVisitId, 1, 100)) ||
+            (resource.data.status == 'dipinjam' &&
+              request.resource.data.status == 'tersedia' &&
+              request.resource.data.activeVisitId == null)
+          )) ||
+        // Admin card management
+        (isAdmin() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'cardNumber',
+            'qrCode',
+            'status',
+            'activeVisitId',
+            'updatedAt'
+          ]))
+      );
+
+      // Prevent deleting a card that is currently loaned out
+      allow delete: if isAdmin() && resource.data.status != 'dipinjam';
+    }
+
+    // 3. Supplier Visits (kunjungan)
+    match /kunjungan/{visitId} {
+      allow read: if isActiveUser();
+
+      allow create: if isActiveUser() &&
+        isValidVisit(request.resource.data) &&
+        request.resource.data.status == 'dipinjam' &&
+        request.resource.data.ktpGuaranteed == true &&
+        request.resource.data.ktpReturned == false &&
+        request.resource.data.cardReturned == false &&
+        request.resource.data.checkOutAt == null &&
+        request.resource.data.checkOutOfficerId == null &&
+        request.resource.data.checkOutOfficerName == null &&
+        request.resource.data.checkInOfficerId == request.auth.uid;
+
+      allow update: if isValidVisit(request.resource.data) &&
+        areImmutableFieldsUnchanged(['checkInAt', 'checkInOfficerId']) && (
+        // Security check-out transition: 'dipinjam' -> 'selesai'
+        (isActiveUser() &&
+          resource.data.status == 'dipinjam' &&
+          request.resource.data.status == 'selesai' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'checkOutAt',
+            'checkOutOfficerId',
+            'checkOutOfficerName',
+            'ktpReturned',
+            'cardReturned',
+            'updatedAt'
+          ]) &&
+          request.resource.data.checkOutAt is timestamp &&
+          request.resource.data.checkOutOfficerId == request.auth.uid &&
+          isValidString(request.resource.data.checkOutOfficerName, 1, 100) &&
+          request.resource.data.ktpReturned == true &&
+          request.resource.data.cardReturned == true) ||
+        // Admin data correction (checkInAt & checkInOfficerId remain immutable)
+        isAdmin()
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // 4. Pos Security Settings (singleton doc: pos_config)
+    match /settings/{docId} {
+      allow read: if docId == 'pos_config' && isActiveUser();
+
+      allow create: if docId == 'pos_config' &&
+        isAdmin() &&
+        isValidPosConfig(request.resource.data);
+
+      allow update: if docId == 'pos_config' &&
+        isAdmin() &&
+        isValidPosConfig(request.resource.data);
+
+      allow delete: if false;
+    }
+
+    // 5. Default Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

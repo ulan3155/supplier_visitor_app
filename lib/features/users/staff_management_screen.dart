@@ -1,0 +1,438 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/di/app_services.dart';
+import '../../core/theme/app_theme.dart';
+import '../../models/app_user.dart';
+import '../../models/pos_settings.dart';
+import '../../widgets/visitor_card_badge.dart';
+
+/// Admin-only console for managing security/admin staff and pos configuration.
+class StaffManagementScreen extends StatefulWidget {
+  const StaffManagementScreen({
+    super.key,
+    required this.services,
+    required this.currentUser,
+    required this.settings,
+  });
+
+  final AppServices services;
+  final AppUser currentUser;
+  final PosSettings settings;
+
+  @override
+  State<StaffManagementScreen> createState() => _StaffManagementScreenState();
+}
+
+class _StaffManagementScreenState extends State<StaffManagementScreen> {
+  late TextEditingController _companyCtrl;
+  late TextEditingController _siteCtrl;
+  late int _overstayHours;
+  bool _savingSettings = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _companyCtrl = TextEditingController(
+      text: widget.settings.companyDisplayName,
+    );
+    _siteCtrl = TextEditingController(text: widget.settings.siteLocation);
+    _overstayHours = widget.settings.overstayHours;
+  }
+
+  @override
+  void didUpdateWidget(covariant StaffManagementScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings != widget.settings && !_savingSettings) {
+      _companyCtrl.text = widget.settings.companyDisplayName;
+      _siteCtrl.text = widget.settings.siteLocation;
+      _overstayHours = widget.settings.overstayHours;
+    }
+  }
+
+  @override
+  void dispose() {
+    _companyCtrl.dispose();
+    _siteCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _savePosSettings() async {
+    setState(() => _savingSettings = true);
+    try {
+      await widget.services.authRepository.saveSettings(
+        settings: widget.settings.copyWith(
+          companyDisplayName: _companyCtrl.text.trim().isEmpty
+              ? AppConfig.defaultCompanyName
+              : _companyCtrl.text.trim(),
+          siteLocation: _siteCtrl.text.trim(),
+          overstayHours: _overstayHours,
+        ),
+        actorUid: widget.currentUser.uid,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pengaturan pos berhasil disimpan')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menyimpan pengaturan: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingSettings = false);
+    }
+  }
+
+  Future<void> _createStaffDialog() async {
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    var role = UserRole.security;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Dialog(
+          insetPadding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tambah akun petugas',
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Nama lengkap'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(labelText: 'Email login'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Kata sandi awal (min. 6 karakter)',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<UserRole>(
+                    initialValue: role,
+                    decoration: const InputDecoration(labelText: 'Peran'),
+                    items: UserRole.values
+                        .map(
+                          (r) => DropdownMenuItem(
+                            value: r,
+                            child: Text(r.label),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => role = v);
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        child: const Text('Batal'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: const Text('Buat akun'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      try {
+        await widget.services.authRepository.createStaffByAdmin(
+          name: nameCtrl.text,
+          email: emailCtrl.text,
+          password: passCtrl.text,
+          role: role,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Akun ${nameCtrl.text} berhasil dibuat')),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Gagal membuat akun: $e')),
+          );
+        }
+      }
+    }
+
+    nameCtrl.dispose();
+    emailCtrl.dispose();
+    passCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Admin & Pengaturan Pos', style: textTheme.headlineMedium),
+              const SizedBox(height: 4),
+              Text(
+                'Kelola petugas security, batas jam overstay, dan identitas kop laporan PDF.',
+                style: textTheme.bodySmall,
+              ),
+              const SizedBox(height: 24),
+
+              // Pos settings card
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                  border: Border.all(color: p.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pengaturan pos & overstay',
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        SizedBox(
+                          width: 300,
+                          child: TextField(
+                            controller: _companyCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Nama perusahaan (kop laporan & kartu)',
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 300,
+                          child: TextField(
+                            controller: _siteCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Lokasi pos security',
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 180,
+                          child: DropdownButtonFormField<int>(
+                            initialValue: _overstayHours,
+                            decoration: const InputDecoration(
+                              labelText: 'Batas overstay',
+                            ),
+                            items: const [2, 3, 4, 6, 8, 12, 24]
+                                .map(
+                                  (h) => DropdownMenuItem(
+                                    value: h,
+                                    child: Text('$h jam'),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _overstayHours = v);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            AppConfig.hasSupabaseConfig
+                                ? 'Backend aktif: Firebase Auth + ${AppConfig.isSupabaseDbActive ? "Supabase Postgres" : "Cloud Firestore"} + Supabase Storage'
+                                : 'Backend aktif: Firebase Auth + Cloud Firestore (Supabase Storage siap dihubungkan via --dart-define)',
+                            style: textTheme.labelSmall,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        FilledButton(
+                          onPressed: _savingSettings ? null : _savePosSettings,
+                          child: const Text('Simpan pengaturan'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Staff management header
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Daftar petugas & admin', style: textTheme.titleLarge),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _createStaffDialog,
+                    icon: const Icon(LucideIcons.userPlus, size: 16),
+                    label: const Text('Tambah Petugas'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              StreamBuilder<List<AppUser>>(
+                stream: widget.services.authRepository.watchAllStaff(),
+                builder: (context, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
+                  }
+                  final staff = snap.data ?? const <AppUser>[];
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                      border: Border.all(color: p.border),
+                    ),
+                    child: Column(
+                      children: List.generate(staff.length, (i) {
+                        final member = staff[i];
+                        final isSelf = member.uid == widget.currentUser.uid;
+                        return Column(
+                          children: [
+                            if (i > 0) const Divider(),
+                            ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 6,
+                              ),
+                              title: Row(
+                                children: [
+                                  Text(
+                                    member.name,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  if (isSelf) ...[
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '(Anda)',
+                                      style: textTheme.labelSmall,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              subtitle: Text(
+                                '${member.email} · ${member.role.label}',
+                                style: textTheme.bodySmall,
+                              ),
+                              trailing: Wrap(
+                                spacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  StatusLabel(
+                                    label: member.isActive ? 'Aktif' : 'Nonaktif',
+                                    tone: member.isActive
+                                        ? BadgeTone.completed
+                                        : BadgeTone.neutral,
+                                  ),
+                                  if (!isSelf) ...[
+                                    OutlinedButton(
+                                      onPressed: () => widget
+                                          .services.authRepository
+                                          .updateStaff(
+                                        uid: member.uid,
+                                        name: member.name,
+                                        role: member.isAdmin
+                                            ? UserRole.security
+                                            : UserRole.admin,
+                                        isActive: member.isActive,
+                                      ),
+                                      child: Text(
+                                        member.isAdmin
+                                            ? 'Jadikan Security'
+                                            : 'Jadikan Admin',
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed: () => widget
+                                          .services.authRepository
+                                          .updateStaff(
+                                        uid: member.uid,
+                                        name: member.name,
+                                        role: member.role,
+                                        isActive: !member.isActive,
+                                      ),
+                                      icon: Icon(
+                                        member.isActive
+                                            ? LucideIcons.userX
+                                            : LucideIcons.userCheck,
+                                        size: 16,
+                                        color: member.isActive
+                                            ? p.danger
+                                            : p.success,
+                                      ),
+                                      tooltip: member.isActive
+                                          ? 'Nonaktifkan akun'
+                                          : 'Aktifkan akun',
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      }),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

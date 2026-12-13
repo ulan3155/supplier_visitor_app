@@ -1,0 +1,536 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../core/di/app_services.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/date_formatters.dart';
+import '../../models/app_user.dart';
+import '../../models/pos_settings.dart';
+import '../../models/visit.dart';
+import '../../models/visitor_card.dart';
+import '../../widgets/active_visit_card.dart';
+import '../../widgets/checkout_confirm_dialog.dart';
+import '../../widgets/qr_scanner_dialog.dart';
+import '../../widgets/visit_detail_sheet.dart';
+import '../../widgets/visitor_card_badge.dart';
+
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({
+    super.key,
+    required this.services,
+    required this.currentUser,
+    required this.visits,
+    required this.cards,
+    required this.settings,
+    required this.onOpenCheckIn,
+    required this.onOpenCards,
+  });
+
+  final AppServices services;
+  final AppUser currentUser;
+  final List<Visit> visits;
+  final List<VisitorCard> cards;
+  final PosSettings settings;
+  final VoidCallback onOpenCheckIn;
+  final VoidCallback onOpenCards;
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  Timer? _clockTimer;
+  String _search = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // Refresh live elapsed durations every 30 seconds.
+    _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _handleScanQrCheckOut() async {
+    final scannedCard = await QrScannerDialog.show(
+      context,
+      title: 'Scan QR pengembalian kartu',
+      subtitle:
+          'Arahkan kamera ke QR pada kartu VISITOR yang dikembalikan supplier.',
+    );
+    if (scannedCard == null || !mounted) return;
+
+    try {
+      final activeVisit = await widget.services.visitRepository
+          .findActiveVisitByCardCode(scannedCard);
+      if (!mounted) return;
+
+      if (activeVisit == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Tidak ada kunjungan aktif dengan kartu $scannedCard',
+            ),
+          ),
+        );
+        return;
+      }
+
+      await _confirmAndCheckOut(activeVisit, fromQrScan: true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memproses scan QR: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmAndCheckOut(
+    Visit visit, {
+    bool fromQrScan = false,
+  }) async {
+    final confirmed = await CheckOutConfirmDialog.show(
+      context,
+      visit: visit,
+      overstayHours: widget.settings.overstayHours,
+      fromQrScan: fromQrScan,
+    );
+    if (!confirmed || !mounted) return;
+
+    try {
+      await widget.services.visitRepository.checkOut(
+        visit: visit,
+        officer: widget.currentUser,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Kartu ${visit.visitorCardNumber} kembali · Kunjungan selesai',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal update status selesai: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    final now = DateTime.now();
+
+    final todayVisits = widget.visits
+        .where((v) => DateFormatters.isSameDay(v.checkInAt, now))
+        .toList();
+    final activeVisits = widget.visits.where((v) => v.isActive).toList()
+      ..sort((a, b) {
+        final oa = a.isOverstay(widget.settings.overstayHours, now) ? 0 : 1;
+        final ob = b.isOverstay(widget.settings.overstayHours, now) ? 0 : 1;
+        if (oa != ob) return oa.compareTo(ob);
+        return a.checkInAt.compareTo(b.checkInAt);
+      });
+    final completedToday = todayVisits.where((v) => !v.isActive).length;
+    final overstayCount = activeVisits
+        .where((v) => v.isOverstay(widget.settings.overstayHours, now))
+        .length;
+    final availableCards = widget.cards.where((c) => c.isAvailable).length;
+
+    final filteredActive = activeVisits.where((v) {
+      if (_search.trim().isEmpty) return true;
+      final q = _search.trim().toLowerCase();
+      return v.visitorCardNumber.toLowerCase().contains(q) ||
+          v.supplierName.toLowerCase().contains(q) ||
+          v.companyName.toLowerCase().contains(q) ||
+          v.itemName.toLowerCase().contains(q) ||
+          v.vehiclePlate.toLowerCase().contains(q);
+    }).toList();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1400),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Context header + primary & secondary action
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Pos Penerimaan Hari Ini',
+                        style: textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${DateFormatters.dayHeading(now)} · ${widget.settings.siteLocation}',
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _handleScanQrCheckOut,
+                        icon: const Icon(LucideIcons.scanLine, size: 16),
+                        label: const Text('Scan QR Pengembalian'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: widget.onOpenCheckIn,
+                        icon: const Icon(LucideIcons.plus, size: 16),
+                        label: const Text('Tambah Kunjungan'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+
+              // Empty master cards notice
+              if (widget.cards.isEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: p.warningTint,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                    border: Border.all(color: p.warning.withValues(alpha: 0.3)),
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Icon(LucideIcons.creditCard, size: 18, color: p.accentInk),
+                      Text(
+                        'Master Kartu VISITOR belum diinisialisasi. Buat daftar VIS-01 s/d VIS-20 sebelum check-in.',
+                        style: textTheme.bodyMedium?.copyWith(color: p.accentInk),
+                      ),
+                      if (widget.currentUser.isAdmin)
+                        OutlinedButton(
+                          onPressed: widget.onOpenCards,
+                          child: const Text('Buka Master Kartu'),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+
+              // 4 compact operational stat cards
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final cols = constraints.maxWidth >= 900
+                      ? 4
+                      : constraints.maxWidth >= 520
+                          ? 2
+                          : 2;
+                  const gap = 12.0;
+                  final tileWidth =
+                      (constraints.maxWidth - gap * (cols - 1)) / cols;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      SizedBox(
+                        width: tileWidth,
+                        child: _StatCard(
+                          label: 'Kartu dipinjam',
+                          value: '${activeVisits.length}',
+                          meta: '$availableCards dari ${widget.cards.length} kartu tersedia',
+                          valueColor: activeVisits.isNotEmpty
+                              ? p.accentInk
+                              : p.textPrimary,
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _StatCard(
+                          label: 'Kunjungan hari ini',
+                          value: '${todayVisits.length}',
+                          meta: '$completedToday selesai hari ini',
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _StatCard(
+                          label: 'Overstay',
+                          value: '$overstayCount',
+                          meta: 'Batas > ${widget.settings.overstayHours} jam atau beda hari',
+                          valueColor: overstayCount > 0 ? p.danger : p.textPrimary,
+                          highlightDanger: overstayCount > 0,
+                        ),
+                      ),
+                      SizedBox(
+                        width: tileWidth,
+                        child: _StatCard(
+                          label: 'Total tercatat',
+                          value: '${widget.visits.length}',
+                          meta: 'Log penerimaan tersinkronisasi',
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 28),
+
+              // Active Visits Section Header + inline search
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 640;
+                  final titleBlock = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Kartu VISITOR aktif', style: textTheme.titleLarge),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${activeVisits.length}',
+                        style: AppTheme.mono(color: p.textMuted, fontSize: 13),
+                      ),
+                    ],
+                  );
+                  final searchBox = SizedBox(
+                    width: compact ? double.infinity : 280,
+                    child: TextField(
+                      onChanged: (v) => setState(() => _search = v),
+                      decoration: const InputDecoration(
+                        hintText: 'Cari kartu, supplier, PT, plat',
+                        prefixIcon: Icon(LucideIcons.search, size: 16),
+                      ),
+                    ),
+                  );
+
+                  if (compact) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        titleBlock,
+                        const SizedBox(height: 12),
+                        searchBox,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      titleBlock,
+                      const Spacer(),
+                      searchBox,
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // Active cards grid
+              if (filteredActive.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 40,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(LucideIcons.checkCheck, size: 24, color: p.textMuted),
+                      const SizedBox(height: 12),
+                      Text(
+                        _search.isNotEmpty
+                            ? 'Tidak ada kunjungan aktif yang cocok dengan "$_search"'
+                            : 'Tidak ada kartu VISITOR yang sedang dipinjam',
+                        style: textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Catat kedatangan supplier baru saat melapor ke pos security.',
+                        style: textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = constraints.maxWidth >= 1120
+                        ? 3
+                        : constraints.maxWidth >= 680
+                            ? 2
+                            : 1;
+                    const gap = 16.0;
+                    final cardWidth =
+                        (constraints.maxWidth - gap * (cols - 1)) / cols;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: filteredActive.map((visit) {
+                        return SizedBox(
+                          width: cardWidth,
+                          child: ActiveVisitCard(
+                            visit: visit,
+                            overstayHours: widget.settings.overstayHours,
+                            onCheckOut: () => _confirmAndCheckOut(visit),
+                            onTapDetail: () => VisitDetailSheet.show(
+                              context,
+                              visit: visit,
+                              currentUser: widget.currentUser,
+                              services: widget.services,
+                              overstayHours: widget.settings.overstayHours,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+
+              // Recent completed today strip
+              if (todayVisits.where((v) => !v.isActive).isNotEmpty) ...[
+                const SizedBox(height: 32),
+                Text('Baru selesai hari ini', style: textTheme.titleLarge),
+                const SizedBox(height: 12),
+                Container(
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Column(
+                    children: todayVisits
+                        .where((v) => !v.isActive)
+                        .take(5)
+                        .toList()
+                        .asMap()
+                        .entries
+                        .map((entry) {
+                      final idx = entry.key;
+                      final v = entry.value;
+                      return Column(
+                        children: [
+                          if (idx > 0) const Divider(),
+                          ListTile(
+                            onTap: () => VisitDetailSheet.show(
+                              context,
+                              visit: v,
+                              currentUser: widget.currentUser,
+                              services: widget.services,
+                              overstayHours: widget.settings.overstayHours,
+                            ),
+                            leading: VisitorCardBadge(
+                              cardNumber: v.visitorCardNumber,
+                              tone: BadgeTone.completed,
+                            ),
+                            title: Text(
+                              '${v.companyName} — ${v.itemName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${v.supplierName} · Masuk ${DateFormatters.time(v.checkInAt)} · Keluar ${v.checkOutAt != null ? DateFormatters.time(v.checkOutAt!) : '-'}',
+                              style: textTheme.bodySmall,
+                            ),
+                            trailing: const StatusLabel(
+                              label: 'Selesai',
+                              tone: BadgeTone.completed,
+                            ),
+                          ),
+                        ],
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.label,
+    required this.value,
+    required this.meta,
+    this.valueColor,
+    this.highlightDanger = false,
+  });
+
+  final String label;
+  final String value;
+  final String meta;
+  final Color? valueColor;
+  final bool highlightDanger;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        border: Border.all(
+          color: highlightDanger ? p.danger.withValues(alpha: 0.4) : p.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: textTheme.labelMedium),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: AppTheme.mono(
+              color: valueColor ?? p.textPrimary,
+              fontSize: 28,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            meta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelSmall,
+          ),
+        ],
+      ),
+    );
+  }
+}

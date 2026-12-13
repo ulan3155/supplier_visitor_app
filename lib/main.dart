@@ -1,0 +1,323 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' as sb;
+
+import 'core/config/app_config.dart';
+import 'core/di/app_services.dart';
+import 'core/theme/app_theme.dart';
+import 'core/theme/theme_controller.dart';
+import 'features/auth/login_screen.dart';
+import 'firebase_options.dart';
+import 'models/app_user.dart';
+import 'widgets/app_shell.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final themeController = ThemeController();
+  await themeController.load();
+
+  String? initError;
+  var firebaseReady = false;
+
+  if (DefaultFirebaseOptions.isConfigured) {
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      firebaseReady = true;
+
+      if (AppConfig.hasSupabaseConfig) {
+        await sb.Supabase.initialize(
+          url: AppConfig.supabaseUrl,
+          publishableKey: AppConfig.supabaseAnonKey,
+          accessToken: () async =>
+              FirebaseAuth.instance.currentUser?.getIdToken(),
+        );
+      }
+    } catch (e) {
+      initError = e.toString();
+    }
+  }
+
+  runApp(
+    PosGateApp(
+      themeController: themeController,
+      firebaseReady: firebaseReady,
+      initError: initError,
+    ),
+  );
+}
+
+class PosGateApp extends StatefulWidget {
+  const PosGateApp({
+    super.key,
+    required this.themeController,
+    required this.firebaseReady,
+    this.initError,
+  });
+
+  final ThemeController themeController;
+  final bool firebaseReady;
+  final String? initError;
+
+  @override
+  State<PosGateApp> createState() => _PosGateAppState();
+}
+
+class _PosGateAppState extends State<PosGateApp> {
+  AppServices? _services;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.firebaseReady) {
+      _services = AppServices.create(themeController: widget.themeController);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.themeController,
+      builder: (context, _) {
+        return MaterialApp(
+          title: '${AppConfig.appName} — ${AppConfig.appSubtitle}',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.buildLight(),
+          darkTheme: AppTheme.buildDark(),
+          themeMode: widget.themeController.mode,
+          home: widget.firebaseReady && _services != null
+              ? _AuthGate(services: _services!)
+              : _FirebaseSetupRequiredScreen(
+                  themeController: widget.themeController,
+                  initError: widget.initError,
+                ),
+        );
+      },
+    );
+  }
+}
+
+class _AuthGate extends StatelessWidget {
+  const _AuthGate({required this.services});
+
+  final AppServices services;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: services.authRepository.authStateChanges,
+      builder: (context, authSnap) {
+        if (authSnap.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        final firebaseUser = authSnap.data;
+        if (firebaseUser == null) {
+          return LoginScreen(services: services);
+        }
+
+        return StreamBuilder<AppUser?>(
+          stream: services.authRepository.watchProfile(firebaseUser.uid),
+          builder: (context, profileSnap) {
+            if (profileSnap.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
+
+            final profile = profileSnap.data;
+            if (profile == null) {
+              return _BootstrapProfileView(
+                services: services,
+                firebaseUser: firebaseUser,
+              );
+            }
+
+            if (!profile.isActive) {
+              return Scaffold(
+                body: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            LucideIcons.shieldOff,
+                            size: 32,
+                            color: context.palette.danger,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Akun dinonaktifkan',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Akun ${profile.email} saat ini tidak aktif. Hubungi Admin atau Supervisor pos.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 20),
+                          OutlinedButton(
+                            onPressed: services.authRepository.signOut,
+                            child: const Text('Keluar'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return AppShell(services: services, currentUser: profile);
+          },
+        );
+      },
+    );
+  }
+}
+
+class _BootstrapProfileView extends StatelessWidget {
+  const _BootstrapProfileView({
+    required this.services,
+    required this.firebaseUser,
+  });
+
+  final AppServices services;
+  final User firebaseUser;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(
+                'Menyiapkan profil petugas ${firebaseUser.email ?? ''}...',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: services.authRepository.signOut,
+                child: const Text('Kembali ke halaman masuk'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FirebaseSetupRequiredScreen extends StatelessWidget {
+  const _FirebaseSetupRequiredScreen({
+    required this.themeController,
+    this.initError,
+  });
+
+  final ThemeController themeController;
+  final String? initError;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusPanel),
+                  border: Border.all(color: p.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: p.accent,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            LucideIcons.shieldCheck,
+                            size: 18,
+                            color: p.accentOn,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Hubungkan Firebase Project',
+                            style: textTheme.titleLarge,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: themeController.toggle,
+                          icon: Icon(
+                            context.isDarkShift
+                                ? LucideIcons.sun
+                                : LucideIcons.moon,
+                            size: 18,
+                          ),
+                          tooltip: 'Ubah tema',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      initError ??
+                          'File lib/firebase_options.dart masih menggunakan placeholder. Jalankan perintah berikut di terminal untuk menghubungkan project supplier-visitor-app dari akun Google kedua Anda:',
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: p.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: p.border),
+                      ),
+                      child: SelectableText(
+                        'npx -y firebase-tools@latest login:add\n'
+                        'npx -y firebase-tools@latest login:use <email-akun-kedua>\n'
+                        'flutterfire configure --project=supplier-visitor-app --platforms=android,web\n'
+                        'npx -y firebase-tools@latest deploy --only auth,firestore --project supplier-visitor-app',
+                        style: AppTheme.mono(color: p.textPrimary, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
