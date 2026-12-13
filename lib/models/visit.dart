@@ -21,10 +21,10 @@ enum VisitStatus {
 class Visit {
   const Visit({
     required this.id,
-    required this.supplierName,
+    required this.visitorName,
     required this.companyName,
     required this.phoneNumber,
-    required this.itemName,
+    required this.visitPurpose,
     required this.ktpGuaranteed,
     required this.visitorCardId,
     required this.visitorCardNumber,
@@ -35,25 +35,22 @@ class Visit {
     required this.ktpReturned,
     required this.cardReturned,
     required this.updatedAt,
+    this.hostTarget = '',
     this.checkOutAt,
     this.checkOutOfficerId,
     this.checkOutOfficerName,
     this.vehiclePlate = '',
-    this.deliveryOrderNumber = '',
-    this.itemQuantity,
-    this.itemUnit = '',
     this.notes = '',
     this.ktpPhotoPath,
-    this.itemPhotoPath,
-    this.deliveryOrderPhotoPath,
     this.vehiclePhotoPath,
   });
 
   final String id;
-  final String supplierName;
+  final String visitorName;
   final String companyName;
   final String phoneNumber;
-  final String itemName;
+  final String visitPurpose;
+  final String hostTarget;
   final bool ktpGuaranteed;
   final String visitorCardId;
   final String visitorCardNumber;
@@ -65,13 +62,8 @@ class Visit {
   final String? checkOutOfficerId;
   final String? checkOutOfficerName;
   final String vehiclePlate;
-  final String deliveryOrderNumber;
-  final double? itemQuantity;
-  final String itemUnit;
   final String notes;
   final String? ktpPhotoPath;
-  final String? itemPhotoPath;
-  final String? deliveryOrderPhotoPath;
   final String? vehiclePhotoPath;
   final bool ktpReturned;
   final bool cardReturned;
@@ -93,18 +85,8 @@ class Visit {
     );
   }
 
-  String get quantitySummary {
-    if (itemQuantity == null) return '-';
-    final q = itemQuantity! % 1 == 0
-        ? itemQuantity!.toInt().toString()
-        : itemQuantity!.toStringAsFixed(1);
-    return itemUnit.trim().isEmpty ? q : '$q ${itemUnit.trim()}';
-  }
-
   int get evidenceCount => [
         ktpPhotoPath,
-        itemPhotoPath,
-        deliveryOrderPhotoPath,
         vehiclePhotoPath,
       ].where((e) => e != null && e.trim().isNotEmpty).length;
 
@@ -112,10 +94,11 @@ class Visit {
     final data = doc.data() ?? const <String, dynamic>{};
     return Visit(
       id: doc.id,
-      supplierName: (data['supplierName'] as String?) ?? '',
+      visitorName: (data['visitorName'] as String?) ?? '',
       companyName: (data['companyName'] as String?) ?? '',
       phoneNumber: (data['phoneNumber'] as String?) ?? '',
-      itemName: (data['itemName'] as String?) ?? '',
+      visitPurpose: (data['visitPurpose'] as String?) ?? '',
+      hostTarget: (data['hostTarget'] as String?) ?? '',
       ktpGuaranteed: (data['ktpGuaranteed'] as bool?) ?? true,
       visitorCardId: (data['visitorCardId'] as String?) ?? '',
       visitorCardNumber: (data['visitorCardNumber'] as String?) ?? '',
@@ -127,13 +110,8 @@ class Visit {
       checkOutOfficerId: data['checkOutOfficerId'] as String?,
       checkOutOfficerName: data['checkOutOfficerName'] as String?,
       vehiclePlate: (data['vehiclePlate'] as String?) ?? '',
-      deliveryOrderNumber: (data['deliveryOrderNumber'] as String?) ?? '',
-      itemQuantity: (data['itemQuantity'] as num?)?.toDouble(),
-      itemUnit: (data['itemUnit'] as String?) ?? '',
       notes: (data['notes'] as String?) ?? '',
       ktpPhotoPath: data['ktpPhotoPath'] as String?,
-      itemPhotoPath: data['itemPhotoPath'] as String?,
-      deliveryOrderPhotoPath: data['deliveryOrderPhotoPath'] as String?,
       vehiclePhotoPath: data['vehiclePhotoPath'] as String?,
       ktpReturned: (data['ktpReturned'] as bool?) ?? false,
       cardReturned: (data['cardReturned'] as bool?) ?? false,
@@ -144,10 +122,11 @@ class Visit {
   factory Visit.fromSupabase(Map<String, dynamic> row) {
     return Visit(
       id: row['id'].toString(),
-      supplierName: (row['supplier_name'] as String?) ?? '',
+      visitorName: (row['visitor_name'] as String?) ?? '',
       companyName: (row['company_name'] as String?) ?? '',
       phoneNumber: (row['phone_number'] as String?) ?? '',
-      itemName: (row['item_name'] as String?) ?? '',
+      visitPurpose: (row['visit_purpose'] as String?) ?? '',
+      hostTarget: (row['host_target'] as String?) ?? '',
       ktpGuaranteed: (row['ktp_guaranteed'] as bool?) ?? true,
       visitorCardId: (row['visitor_card_id'] as String?) ?? '',
       visitorCardNumber: (row['visitor_card_number'] as String?) ?? '',
@@ -159,13 +138,8 @@ class Visit {
       checkOutOfficerId: row['check_out_officer_id'] as String?,
       checkOutOfficerName: row['check_out_officer_name'] as String?,
       vehiclePlate: (row['vehicle_plate'] as String?) ?? '',
-      deliveryOrderNumber: (row['delivery_order_number'] as String?) ?? '',
-      itemQuantity: (row['item_quantity'] as num?)?.toDouble(),
-      itemUnit: (row['item_unit'] as String?) ?? '',
       notes: (row['notes'] as String?) ?? '',
       ktpPhotoPath: row['ktp_photo_path'] as String?,
-      itemPhotoPath: row['item_photo_path'] as String?,
-      deliveryOrderPhotoPath: row['delivery_order_photo_path'] as String?,
       vehiclePhotoPath: row['vehicle_photo_path'] as String?,
       ktpReturned: (row['ktp_returned'] as bool?) ?? false,
       cardReturned: (row['card_returned'] as bool?) ?? false,
@@ -175,10 +149,11 @@ class Visit {
 
   Map<String, dynamic> toFirestore() {
     return {
-      'supplierName': supplierName,
+      'visitorName': visitorName,
       'companyName': companyName,
       'phoneNumber': phoneNumber,
-      'itemName': itemName,
+      'visitPurpose': visitPurpose,
+      'hostTarget': hostTarget,
       'ktpGuaranteed': ktpGuaranteed,
       'visitorCardId': visitorCardId,
       'visitorCardNumber': visitorCardNumber,
@@ -190,13 +165,8 @@ class Visit {
       'checkOutOfficerId': checkOutOfficerId,
       'checkOutOfficerName': checkOutOfficerName,
       'vehiclePlate': vehiclePlate,
-      'deliveryOrderNumber': deliveryOrderNumber,
-      'itemQuantity': itemQuantity,
-      'itemUnit': itemUnit,
       'notes': notes,
       'ktpPhotoPath': ktpPhotoPath,
-      'itemPhotoPath': itemPhotoPath,
-      'deliveryOrderPhotoPath': deliveryOrderPhotoPath,
       'vehiclePhotoPath': vehiclePhotoPath,
       'ktpReturned': ktpReturned,
       'cardReturned': cardReturned,
@@ -216,39 +186,31 @@ class Visit {
 /// Input payload for Check-in (Tambah Kunjungan).
 class VisitDraft {
   const VisitDraft({
-    required this.supplierName,
+    required this.visitorName,
     required this.companyName,
     required this.phoneNumber,
-    required this.itemName,
+    required this.visitPurpose,
     required this.ktpGuaranteed,
     required this.visitorCardId,
     required this.visitorCardNumber,
+    this.hostTarget = '',
     this.vehiclePlate = '',
-    this.deliveryOrderNumber = '',
-    this.itemQuantity,
-    this.itemUnit = '',
     this.notes = '',
     this.ktpPhotoPath,
-    this.itemPhotoPath,
-    this.deliveryOrderPhotoPath,
     this.vehiclePhotoPath,
   });
 
-  final String supplierName;
+  final String visitorName;
   final String companyName;
   final String phoneNumber;
-  final String itemName;
+  final String visitPurpose;
+  final String hostTarget;
   final bool ktpGuaranteed;
   final String visitorCardId;
   final String visitorCardNumber;
   final String vehiclePlate;
-  final String deliveryOrderNumber;
-  final double? itemQuantity;
-  final String itemUnit;
   final String notes;
   final String? ktpPhotoPath;
-  final String? itemPhotoPath;
-  final String? deliveryOrderPhotoPath;
   final String? vehiclePhotoPath;
 }
 
@@ -271,28 +233,26 @@ class VisitValidator {
   static VisitValidationResult validateDraft(VisitDraft draft) {
     final errors = <String, String>{};
 
-    if (draft.supplierName.trim().isEmpty) {
-      errors['supplierName'] = 'Nama supplier wajib diisi';
+    if (draft.visitorName.trim().isEmpty) {
+      errors['visitorName'] = 'Nama pengunjung wajib diisi';
     }
     if (draft.companyName.trim().isEmpty) {
-      errors['companyName'] = 'Nama PT / perusahaan wajib diisi';
+      errors['companyName'] = 'Instansi / perusahaan wajib diisi';
     }
     final digits = draft.phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
     if (digits.length < 8) {
       errors['phoneNumber'] = 'Nomor HP minimal 8 digit';
     }
-    if (draft.itemName.trim().isEmpty) {
-      errors['itemName'] = 'Nama atau jenis barang wajib diisi';
+    if (draft.visitPurpose.trim().isEmpty) {
+      errors['visitPurpose'] = 'Keperluan kunjungan wajib diisi';
     }
     if (!draft.ktpGuaranteed) {
-      errors['ktpGuaranteed'] = 'Jaminan KTP supplier harus diterima terlebih dahulu';
+      errors['ktpGuaranteed'] =
+          'Jaminan KTP pengunjung harus diterima terlebih dahulu';
     }
     if (draft.visitorCardId.trim().isEmpty ||
         draft.visitorCardNumber.trim().isEmpty) {
       errors['visitorCard'] = 'Pilih atau scan nomor kartu VISITOR yang tersedia';
-    }
-    if (draft.itemQuantity != null && draft.itemQuantity! < 0) {
-      errors['itemQuantity'] = 'Jumlah barang tidak boleh negatif';
     }
 
     if (errors.isNotEmpty) {

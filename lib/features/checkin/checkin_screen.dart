@@ -13,10 +13,9 @@ import '../../repositories/image_storage_repository.dart';
 import '../../widgets/qr_scanner_dialog.dart';
 import '../../widgets/visitor_card_badge.dart';
 
-/// Implements the ASI Check-in flow (`Tambah Kunjungan`):
-/// Supplier form -> Barang form -> Terima KTP & catat jaminan ->
-/// Beri & input no. kartu VISITOR (dropdown or QR scan) ->
-/// Strict validation (`Data lengkap?` -> `Data belum lengkap`).
+/// Check-in screen (`Tambah Kunjungan`):
+/// Visitor identity -> Visit purpose & target -> KTP collateral ->
+/// VISITOR card assignment (dropdown or QR scan) -> Validation (`Data lengkap?`).
 class CheckInScreen extends StatefulWidget {
   const CheckInScreen({
     super.key,
@@ -38,14 +37,19 @@ class CheckInScreen extends StatefulWidget {
 }
 
 class _CheckInScreenState extends State<CheckInScreen> {
-  final _supplierNameCtrl = TextEditingController();
+  static const List<String> _purposePresets = [
+    'Tamu / Meeting',
+    'Vendor / Teknisi',
+    'Kurir / Ekspedisi',
+    'Kontraktor',
+  ];
+
+  final _visitorNameCtrl = TextEditingController();
   final _companyNameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
-  final _itemNameCtrl = TextEditingController();
-  final _itemQtyCtrl = TextEditingController();
-  final _itemUnitCtrl = TextEditingController();
+  final _purposeCtrl = TextEditingController();
+  final _hostTargetCtrl = TextEditingController();
   final _vehiclePlateCtrl = TextEditingController();
-  final _deliveryOrderCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
   final ImagePicker _picker = ImagePicker();
@@ -58,14 +62,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   @override
   void dispose() {
-    _supplierNameCtrl.dispose();
+    _visitorNameCtrl.dispose();
     _companyNameCtrl.dispose();
     _phoneCtrl.dispose();
-    _itemNameCtrl.dispose();
-    _itemQtyCtrl.dispose();
-    _itemUnitCtrl.dispose();
+    _purposeCtrl.dispose();
+    _hostTargetCtrl.dispose();
     _vehiclePlateCtrl.dispose();
-    _deliveryOrderCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
   }
@@ -85,7 +87,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final code = await QrScannerDialog.show(
       context,
       title: 'Scan QR kartu VISITOR',
-      subtitle: 'Scan kartu VISITOR yang akan diserahkan ke supplier.',
+      subtitle: 'Scan kartu VISITOR yang akan diserahkan ke pengunjung.',
     );
     if (code == null || !mounted) return;
 
@@ -134,22 +136,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   Future<void> _submit() async {
     final card = _selectedCard;
-    final parsedQty = _itemQtyCtrl.text.trim().isEmpty
-        ? null
-        : double.tryParse(_itemQtyCtrl.text.trim().replaceAll(',', '.'));
 
     final preDraft = VisitDraft(
-      supplierName: _supplierNameCtrl.text,
+      visitorName: _visitorNameCtrl.text,
       companyName: _companyNameCtrl.text,
       phoneNumber: _phoneCtrl.text,
-      itemName: _itemNameCtrl.text,
+      visitPurpose: _purposeCtrl.text,
+      hostTarget: _hostTargetCtrl.text,
       ktpGuaranteed: _ktpGuaranteed,
       visitorCardId: card?.id ?? '',
       visitorCardNumber: card?.cardNumber ?? '',
       vehiclePlate: _vehiclePlateCtrl.text,
-      deliveryOrderNumber: _deliveryOrderCtrl.text,
-      itemQuantity: parsedQty,
-      itemUnit: _itemUnitCtrl.text,
       notes: _notesCtrl.text,
     );
 
@@ -167,8 +164,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
     try {
       final visitId = DateTime.now().millisecondsSinceEpoch.toString();
       String? ktpPath;
-      String? itemPath;
-      String? doPath;
       String? vehiclePath;
 
       for (final entry in _pendingPhotos.entries) {
@@ -181,31 +176,23 @@ class _CheckInScreenState extends State<CheckInScreen> {
         switch (entry.key) {
           case EvidenceType.ktp:
             ktpPath = uploaded;
-          case EvidenceType.barang:
-            itemPath = uploaded;
-          case EvidenceType.suratJalan:
-            doPath = uploaded;
           case EvidenceType.kendaraan:
             vehiclePath = uploaded;
         }
       }
 
       final finalDraft = VisitDraft(
-        supplierName: _supplierNameCtrl.text,
+        visitorName: _visitorNameCtrl.text,
         companyName: _companyNameCtrl.text,
         phoneNumber: _phoneCtrl.text,
-        itemName: _itemNameCtrl.text,
+        visitPurpose: _purposeCtrl.text,
+        hostTarget: _hostTargetCtrl.text,
         ktpGuaranteed: _ktpGuaranteed,
         visitorCardId: card!.id,
         visitorCardNumber: card.cardNumber,
         vehiclePlate: _vehiclePlateCtrl.text,
-        deliveryOrderNumber: _deliveryOrderCtrl.text,
-        itemQuantity: parsedQty,
-        itemUnit: _itemUnitCtrl.text,
         notes: _notesCtrl.text,
         ktpPhotoPath: ktpPath,
-        itemPhotoPath: itemPath,
-        deliveryOrderPhotoPath: doPath,
         vehiclePhotoPath: vehiclePath,
       );
 
@@ -241,14 +228,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
   }
 
   void _resetForm() {
-    _supplierNameCtrl.clear();
+    _visitorNameCtrl.clear();
     _companyNameCtrl.clear();
     _phoneCtrl.clear();
-    _itemNameCtrl.clear();
-    _itemQtyCtrl.clear();
-    _itemUnitCtrl.clear();
+    _purposeCtrl.clear();
+    _hostTargetCtrl.clear();
     _vehiclePlateCtrl.clear();
-    _deliveryOrderCtrl.clear();
     _notesCtrl.clear();
     setState(() {
       _ktpGuaranteed = false;
@@ -258,9 +243,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
     });
   }
 
-  void _applyRecentSupplier(Visit v) {
+  void _applyRecentVisitor(Visit v) {
     setState(() {
-      _supplierNameCtrl.text = v.supplierName;
+      _visitorNameCtrl.text = v.visitorName;
       _companyNameCtrl.text = v.companyName;
       _phoneCtrl.text = v.phoneNumber;
       if (v.vehiclePlate.isNotEmpty) {
@@ -275,14 +260,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final textTheme = Theme.of(context).textTheme;
     final errors = _validation?.fieldErrors ?? const <String, String>{};
 
-    // Unique recent suppliers for 1-tap autocomplete
-    final seenSuppliers = <String>{};
-    final quickSuppliers = <Visit>[];
+    // Unique recent visitors for 1-tap autocomplete
+    final seenVisitors = <String>{};
+    final quickVisitors = <Visit>[];
     for (final v in widget.recentVisits) {
-      final key = '${v.supplierName.toLowerCase()}|${v.companyName.toLowerCase()}';
-      if (seenSuppliers.add(key)) {
-        quickSuppliers.add(v);
-        if (quickSuppliers.length == 5) break;
+      final key = '${v.visitorName.toLowerCase()}|${v.companyName.toLowerCase()}';
+      if (seenVisitors.add(key)) {
+        quickVisitors.add(v);
+        if (quickVisitors.length == 5) break;
       }
     }
 
@@ -294,10 +279,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Tambah Kunjungan Supplier', style: textTheme.headlineMedium),
+              Text('Tambah Kunjungan Visitor', style: textTheme.headlineMedium),
               const SizedBox(height: 4),
               Text(
-                'Catat identitas supplier, barang masuk, jaminan KTP, dan kartu VISITOR yang diserahkan.',
+                'Catat identitas pengunjung, keperluan kunjungan, jaminan KTP, dan kartu VISITOR yang diserahkan.',
                 style: textTheme.bodySmall,
               ),
               const SizedBox(height: 20),
@@ -330,45 +315,44 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 const SizedBox(height: 16),
               ],
 
-              // Quick fill from recent suppliers
-              if (quickSuppliers.isNotEmpty) ...[
-                Text('Supplier sering berkunjung', style: textTheme.labelMedium),
+              if (quickVisitors.isNotEmpty) ...[
+                Text('Pengunjung sering datang', style: textTheme.labelMedium),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: quickSuppliers.map((v) {
+                  children: quickVisitors.map((v) {
                     return ActionChip(
-                      label: Text('${v.supplierName} · ${v.companyName}'),
-                      onPressed: () => _applyRecentSupplier(v),
+                      label: Text('${v.visitorName} · ${v.companyName}'),
+                      onPressed: () => _applyRecentVisitor(v),
                     );
                   }).toList(),
                 ),
                 const SizedBox(height: 20),
               ],
 
-              // Section 1: Data Supplier
+              // Section 1: Data Pengunjung
               _FormSection(
-                title: 'Data supplier',
-                subtitle: 'Identitas pengantar barang yang melapor ke pos',
+                title: 'Data pengunjung',
+                subtitle: 'Identitas tamu, vendor, atau kurir yang melapor ke pos',
                 child: Column(
                   children: [
                     _ResponsivePair(
                       left: TextField(
-                        controller: _supplierNameCtrl,
+                        controller: _visitorNameCtrl,
                         textInputAction: TextInputAction.next,
                         decoration: InputDecoration(
-                          labelText: 'Nama supplier *',
+                          labelText: 'Nama pengunjung *',
                           hintText: 'Contoh: Ahmad Fauzi',
-                          errorText: errors['supplierName'],
+                          errorText: errors['visitorName'],
                         ),
                       ),
                       right: TextField(
                         controller: _companyNameCtrl,
                         textInputAction: TextInputAction.next,
                         decoration: InputDecoration(
-                          labelText: 'Nama PT / perusahaan *',
-                          hintText: 'Contoh: PT Karya Logistik',
+                          labelText: 'Instansi / perusahaan *',
+                          hintText: 'Contoh: PT Karya Mandiri',
                           errorText: errors['companyName'],
                         ),
                       ),
@@ -401,52 +385,41 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Section 2: Data Barang & Surat Jalan
+              // Section 2: Keperluan & Tujuan Kunjungan
               _FormSection(
-                title: 'Data barang & dokumen',
-                subtitle: 'Jenis barang yang dikirim serta rincian surat jalan',
+                title: 'Keperluan & tujuan kunjungan',
+                subtitle: 'Alasan kunjungan dan divisi atau pihak yang ditemui',
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _ResponsivePair(
-                      left: TextField(
-                        controller: _itemNameCtrl,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: 'Nama / jenis barang *',
-                          hintText: 'Contoh: Bahan baku plastik HDPE',
-                          errorText: errors['itemName'],
-                        ),
-                      ),
-                      right: TextField(
-                        controller: _deliveryOrderCtrl,
-                        textInputAction: TextInputAction.next,
-                        style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
-                        decoration: const InputDecoration(
-                          labelText: 'No. Surat Jalan',
-                          hintText: 'SJ-2026-0412',
-                        ),
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _purposePresets.map((preset) {
+                        return ActionChip(
+                          label: Text(preset),
+                          onPressed: () =>
+                              setState(() => _purposeCtrl.text = preset),
+                        );
+                      }).toList(),
                     ),
                     const SizedBox(height: 12),
                     _ResponsivePair(
                       left: TextField(
-                        controller: _itemQtyCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
+                        controller: _purposeCtrl,
                         textInputAction: TextInputAction.next,
                         decoration: InputDecoration(
-                          labelText: 'Jumlah barang',
-                          hintText: 'Contoh: 50',
-                          errorText: errors['itemQuantity'],
+                          labelText: 'Keperluan kunjungan *',
+                          hintText: 'Contoh: Meeting HRD / Maintenance AC',
+                          errorText: errors['visitPurpose'],
                         ),
                       ),
                       right: TextField(
-                        controller: _itemUnitCtrl,
+                        controller: _hostTargetCtrl,
                         textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
-                          labelText: 'Satuan',
-                          hintText: 'Karton / Palet / Kg / Unit',
+                          labelText: 'Tujuan / menemui (opsional)',
+                          hintText: 'Contoh: Bpk. Andi (Operasional)',
                         ),
                       ),
                     ),
@@ -456,7 +429,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                       maxLines: 2,
                       decoration: const InputDecoration(
                         labelText: 'Catatan pos security (opsional)',
-                        hintText: 'Area bongkar muat atau catatan khusus',
+                        hintText: 'Area tujuan atau catatan pemeriksaan keamanan',
                       ),
                     ),
                   ],
@@ -488,7 +461,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             setState(() => _ktpGuaranteed = v ?? false),
                         controlAffinity: ListTileControlAffinity.leading,
                         title: Text(
-                          'KTP supplier telah diterima sebagai jaminan di pos *',
+                          'KTP pengunjung telah diterima sebagai jaminan di pos *',
                           style: textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
@@ -658,7 +631,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ),
               const SizedBox(height: 24),
 
-              // Submit actions
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [

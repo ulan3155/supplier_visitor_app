@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — Supplier Visitor App (Pos Security)
+// Assumed Data Model — Aplikasi Keamanan Kunjungan (Pos Security)
 // ===============================================================
 //
 // Collection: users
@@ -27,10 +27,11 @@ rules_version = '2';
 // Collection: kunjungan
 // Document ID: {visitId}
 // Fields:
-//   - supplierName: string (required, 1..120 chars)
+//   - visitorName: string (required, 1..120 chars)
 //   - companyName: string (required, 1..150 chars)
 //   - phoneNumber: string (required, 6..30 chars)
-//   - itemName: string (required, 1..200 chars)
+//   - visitPurpose: string (required, 1..200 chars)
+//   - hostTarget: string (required key, 0..120 chars)
 //   - ktpGuaranteed: bool (required; must be true on create)
 //   - visitorCardId: string (required, 1..60 chars)
 //   - visitorCardNumber: string (required, 2..30 chars)
@@ -42,13 +43,8 @@ rules_version = '2';
 //   - checkOutOfficerId: string | null (required key; null when 'dipinjam', 1..128 chars when 'selesai')
 //   - checkOutOfficerName: string | null (required key; null when 'dipinjam', 1..100 chars when 'selesai')
 //   - vehiclePlate: string (required key, 0..30 chars)
-//   - deliveryOrderNumber: string (required key, 0..80 chars)
-//   - itemQuantity: number | null (required key; >= 0 and <= 1000000000 when non-null)
-//   - itemUnit: string (required key, 0..30 chars)
 //   - notes: string (required key, 0..500 chars)
 //   - ktpPhotoPath: string | null (required key, max 300 chars, no path traversal)
-//   - itemPhotoPath: string | null (required key, max 300 chars, no path traversal)
-//   - deliveryOrderPhotoPath: string | null (required key, max 300 chars, no path traversal)
 //   - vehiclePhotoPath: string | null (required key, max 300 chars, no path traversal)
 //   - ktpReturned: bool (required; false when 'dipinjam', true when 'selesai')
 //   - cardReturned: bool (required; false when 'dipinjam', true when 'selesai')
@@ -74,10 +70,6 @@ service cloud.firestore {
 
     function isSignedIn() {
       return request.auth != null;
-    }
-
-    function isAuthenticated() {
-      return isSignedIn();
     }
 
     function isOwner(userId) {
@@ -187,10 +179,11 @@ service cloud.firestore {
 
     function isValidVisit(data) {
       let allowedFields = [
-        'supplierName',
+        'visitorName',
         'companyName',
         'phoneNumber',
-        'itemName',
+        'visitPurpose',
+        'hostTarget',
         'ktpGuaranteed',
         'visitorCardId',
         'visitorCardNumber',
@@ -202,13 +195,8 @@ service cloud.firestore {
         'checkOutOfficerId',
         'checkOutOfficerName',
         'vehiclePlate',
-        'deliveryOrderNumber',
-        'itemQuantity',
-        'itemUnit',
         'notes',
         'ktpPhotoPath',
-        'itemPhotoPath',
-        'deliveryOrderPhotoPath',
         'vehiclePhotoPath',
         'ktpReturned',
         'cardReturned',
@@ -216,10 +204,11 @@ service cloud.firestore {
       ];
       return hasOnlyAllowedFields(data, allowedFields) &&
         hasRequiredFields(data, allowedFields) &&
-        isValidString(data.supplierName, 1, 120) &&
+        isValidString(data.visitorName, 1, 120) &&
         isValidString(data.companyName, 1, 150) &&
         isValidString(data.phoneNumber, 6, 30) &&
-        isValidString(data.itemName, 1, 200) &&
+        isValidString(data.visitPurpose, 1, 200) &&
+        isValidString(data.hostTarget, 0, 120) &&
         data.ktpGuaranteed is bool &&
         isValidString(data.visitorCardId, 1, 60) &&
         isValidString(data.visitorCardNumber, 2, 30) &&
@@ -228,16 +217,8 @@ service cloud.firestore {
         isValidString(data.checkInOfficerId, 1, 128) &&
         isValidString(data.checkInOfficerName, 1, 100) &&
         isValidString(data.vehiclePlate, 0, 30) &&
-        isValidString(data.deliveryOrderNumber, 0, 80) &&
-        (data.itemQuantity == null ||
-          (data.itemQuantity is number &&
-            data.itemQuantity >= 0 &&
-            data.itemQuantity <= 1000000000)) &&
-        isValidString(data.itemUnit, 0, 30) &&
         isValidString(data.notes, 0, 500) &&
         isValidNullablePhotoPath(data.ktpPhotoPath, 300) &&
-        isValidNullablePhotoPath(data.itemPhotoPath, 300) &&
-        isValidNullablePhotoPath(data.deliveryOrderPhotoPath, 300) &&
         isValidNullablePhotoPath(data.vehiclePhotoPath, 300) &&
         data.ktpReturned is bool &&
         data.cardReturned is bool &&
@@ -364,7 +345,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && resource.data.status != 'dipinjam';
     }
 
-    // 3. Supplier Visits (kunjungan)
+    // 3. Visitor Visits (kunjungan)
     match /kunjungan/{visitId} {
       allow read: if isActiveUser();
 

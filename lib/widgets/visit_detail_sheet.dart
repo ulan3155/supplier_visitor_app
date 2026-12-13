@@ -73,16 +73,12 @@ class VisitDetailSheet extends StatelessWidget {
   }
 
   Future<void> _handleEdit(BuildContext context) async {
-    final supplierCtrl = TextEditingController(text: visit.supplierName);
+    final visitorCtrl = TextEditingController(text: visit.visitorName);
     final companyCtrl = TextEditingController(text: visit.companyName);
     final phoneCtrl = TextEditingController(text: visit.phoneNumber);
-    final itemCtrl = TextEditingController(text: visit.itemName);
+    final purposeCtrl = TextEditingController(text: visit.visitPurpose);
+    final hostCtrl = TextEditingController(text: visit.hostTarget);
     final plateCtrl = TextEditingController(text: visit.vehiclePlate);
-    final doCtrl = TextEditingController(text: visit.deliveryOrderNumber);
-    final qtyCtrl = TextEditingController(
-      text: visit.itemQuantity?.toString() ?? '',
-    );
-    final unitCtrl = TextEditingController(text: visit.itemUnit);
     final notesCtrl = TextEditingController(text: visit.notes);
 
     final saved = await showDialog<bool>(
@@ -103,13 +99,13 @@ class VisitDetailSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 TextField(
-                  controller: supplierCtrl,
-                  decoration: const InputDecoration(labelText: 'Nama supplier'),
+                  controller: visitorCtrl,
+                  decoration: const InputDecoration(labelText: 'Nama pengunjung'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: companyCtrl,
-                  decoration: const InputDecoration(labelText: 'Nama PT / perusahaan'),
+                  decoration: const InputDecoration(labelText: 'Instansi / perusahaan'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -118,44 +114,23 @@ class VisitDetailSheet extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 TextField(
-                  controller: itemCtrl,
-                  decoration: const InputDecoration(labelText: 'Nama / jenis barang'),
+                  controller: purposeCtrl,
+                  decoration: const InputDecoration(labelText: 'Keperluan kunjungan'),
                 ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
                       child: TextField(
-                        controller: qtyCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: const InputDecoration(labelText: 'Jumlah'),
+                        controller: hostCtrl,
+                        decoration: const InputDecoration(labelText: 'Tujuan / menemui'),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: unitCtrl,
-                        decoration: const InputDecoration(labelText: 'Satuan'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
                     Expanded(
                       child: TextField(
                         controller: plateCtrl,
                         decoration: const InputDecoration(labelText: 'Plat kendaraan'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: doCtrl,
-                        decoration: const InputDecoration(labelText: 'No. Surat Jalan'),
                       ),
                     ),
                   ],
@@ -192,14 +167,12 @@ class VisitDetailSheet extends StatelessWidget {
       try {
         await services.visitRepository.updateVisitByAdmin(
           original: visit,
-          supplierName: supplierCtrl.text,
+          visitorName: visitorCtrl.text,
           companyName: companyCtrl.text,
           phoneNumber: phoneCtrl.text,
-          itemName: itemCtrl.text,
+          visitPurpose: purposeCtrl.text,
+          hostTarget: hostCtrl.text,
           vehiclePlate: plateCtrl.text,
-          deliveryOrderNumber: doCtrl.text,
-          itemQuantity: double.tryParse(qtyCtrl.text.trim()),
-          itemUnit: unitCtrl.text,
           notes: notesCtrl.text,
         );
         if (context.mounted) {
@@ -217,14 +190,12 @@ class VisitDetailSheet extends StatelessWidget {
       }
     }
 
-    supplierCtrl.dispose();
+    visitorCtrl.dispose();
     companyCtrl.dispose();
     phoneCtrl.dispose();
-    itemCtrl.dispose();
+    purposeCtrl.dispose();
+    hostCtrl.dispose();
     plateCtrl.dispose();
-    doCtrl.dispose();
-    qtyCtrl.dispose();
-    unitCtrl.dispose();
     notesCtrl.dispose();
   }
 
@@ -236,7 +207,7 @@ class VisitDetailSheet extends StatelessWidget {
         content: Text(
           visit.isActive
               ? 'Kunjungan ini masih berstatus Dipinjam. Menghapus akan mengembalikan kartu ${visit.visitorCardNumber} ke status Tersedia.'
-              : 'Hapus log kunjungan dari ${visit.supplierName} (${visit.companyName}) secara permanen?',
+              : 'Hapus log kunjungan dari ${visit.visitorName} (${visit.companyName}) secara permanen?',
         ),
         actions: [
           OutlinedButton(
@@ -288,13 +259,8 @@ class VisitDetailSheet extends StatelessWidget {
     final evidencePaths = <(String, String)>[
       if (visit.ktpPhotoPath != null && visit.ktpPhotoPath!.isNotEmpty)
         ('KTP Jaminan', visit.ktpPhotoPath!),
-      if (visit.itemPhotoPath != null && visit.itemPhotoPath!.isNotEmpty)
-        ('Barang', visit.itemPhotoPath!),
-      if (visit.deliveryOrderPhotoPath != null &&
-          visit.deliveryOrderPhotoPath!.isNotEmpty)
-        ('Surat Jalan', visit.deliveryOrderPhotoPath!),
       if (visit.vehiclePhotoPath != null && visit.vehiclePhotoPath!.isNotEmpty)
-        ('Plat Kendaraan', visit.vehiclePhotoPath!),
+        ('Kendaraan / Tamu', visit.vehiclePhotoPath!),
     ];
 
     return Dialog(
@@ -333,27 +299,24 @@ class VisitDetailSheet extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(visit.companyName, style: textTheme.headlineSmall),
+                    Text(visit.visitorName, style: textTheme.headlineSmall),
                     const SizedBox(height: 4),
                     Text(
-                      '${visit.supplierName} · ${visit.phoneNumber}',
+                      '${visit.companyName} · ${visit.phoneNumber}',
                       style: textTheme.bodyMedium?.copyWith(
                         color: p.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 20),
                     _infoGrid(context, [
-                      ('Barang', visit.itemName),
-                      ('Jumlah', visit.quantitySummary),
+                      ('Keperluan', visit.visitPurpose),
+                      (
+                        'Tujuan / menemui',
+                        visit.hostTarget.isEmpty ? '-' : visit.hostTarget,
+                      ),
                       (
                         'Plat kendaraan',
                         visit.vehiclePlate.isEmpty ? '-' : visit.vehiclePlate,
-                      ),
-                      (
-                        'No. Surat Jalan',
-                        visit.deliveryOrderNumber.isEmpty
-                            ? '-'
-                            : visit.deliveryOrderNumber,
                       ),
                       (
                         'Jaminan KTP',

@@ -4,7 +4,7 @@ class AppConfig {
   const AppConfig._();
 
   static const String appName = 'PosGate';
-  static const String appSubtitle = 'Penerimaan Barang Supplier';
+  static const String appSubtitle = 'Keamanan Kunjungan Pos Security';
   static const String defaultCompanyName = 'PT Nusantara Manufaktur';
   static const String defaultSiteLocation = 'Pos Security Gerbang Utama';
   static const int defaultOverstayHours = 4;

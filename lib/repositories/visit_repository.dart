@@ -28,14 +28,12 @@ abstract class VisitRepository {
   /// Admin-only correction of visit metadata.
   Future<void> updateVisitByAdmin({
     required Visit original,
-    required String supplierName,
+    required String visitorName,
     required String companyName,
     required String phoneNumber,
-    required String itemName,
+    required String visitPurpose,
+    required String hostTarget,
     required String vehiclePlate,
-    required String deliveryOrderNumber,
-    double? itemQuantity,
-    required String itemUnit,
     required String notes,
   });
 
@@ -94,10 +92,11 @@ class FirestoreVisitRepository implements VisitRepository {
       final now = DateTime.now();
       final visit = Visit(
         id: visitRef.id,
-        supplierName: draft.supplierName.trim(),
+        visitorName: draft.visitorName.trim(),
         companyName: draft.companyName.trim(),
         phoneNumber: draft.phoneNumber.trim(),
-        itemName: draft.itemName.trim(),
+        visitPurpose: draft.visitPurpose.trim(),
+        hostTarget: draft.hostTarget.trim(),
         ktpGuaranteed: draft.ktpGuaranteed,
         visitorCardId: card.id,
         visitorCardNumber: card.cardNumber,
@@ -109,13 +108,8 @@ class FirestoreVisitRepository implements VisitRepository {
         checkOutOfficerId: null,
         checkOutOfficerName: null,
         vehiclePlate: draft.vehiclePlate.trim().toUpperCase(),
-        deliveryOrderNumber: draft.deliveryOrderNumber.trim(),
-        itemQuantity: draft.itemQuantity,
-        itemUnit: draft.itemUnit.trim(),
         notes: draft.notes.trim(),
         ktpPhotoPath: draft.ktpPhotoPath,
-        itemPhotoPath: draft.itemPhotoPath,
-        deliveryOrderPhotoPath: draft.deliveryOrderPhotoPath,
         vehiclePhotoPath: draft.vehiclePhotoPath,
         ktpReturned: false,
         cardReturned: false,
@@ -205,25 +199,21 @@ class FirestoreVisitRepository implements VisitRepository {
   @override
   Future<void> updateVisitByAdmin({
     required Visit original,
-    required String supplierName,
+    required String visitorName,
     required String companyName,
     required String phoneNumber,
-    required String itemName,
+    required String visitPurpose,
+    required String hostTarget,
     required String vehiclePlate,
-    required String deliveryOrderNumber,
-    double? itemQuantity,
-    required String itemUnit,
     required String notes,
   }) async {
     await _visitsRef.doc(original.id).update({
-      'supplierName': supplierName.trim(),
+      'visitorName': visitorName.trim(),
       'companyName': companyName.trim(),
       'phoneNumber': phoneNumber.trim(),
-      'itemName': itemName.trim(),
+      'visitPurpose': visitPurpose.trim(),
+      'hostTarget': hostTarget.trim(),
       'vehiclePlate': vehiclePlate.trim().toUpperCase(),
-      'deliveryOrderNumber': deliveryOrderNumber.trim(),
-      'itemQuantity': itemQuantity,
-      'itemUnit': itemUnit.trim(),
       'notes': notes.trim(),
       'updatedAt': Timestamp.fromDate(DateTime.now()),
     });
@@ -281,24 +271,20 @@ class SupabaseVisitRepository implements VisitRepository {
     }
 
     final res = await _client.rpc(
-      'checkin_supplier_visit',
+      'checkin_visitor_visit',
       params: {
-        'p_supplier_name': draft.supplierName.trim(),
+        'p_visitor_name': draft.visitorName.trim(),
         'p_company_name': draft.companyName.trim(),
         'p_phone_number': draft.phoneNumber.trim(),
-        'p_item_name': draft.itemName.trim(),
+        'p_visit_purpose': draft.visitPurpose.trim(),
+        'p_host_target': draft.hostTarget.trim(),
         'p_ktp_guaranteed': draft.ktpGuaranteed,
         'p_visitor_card_id': draft.visitorCardId,
         'p_check_in_officer_id': officer.uid,
         'p_check_in_officer_name': officer.name,
         'p_vehicle_plate': draft.vehiclePlate.trim().toUpperCase(),
-        'p_delivery_order_number': draft.deliveryOrderNumber.trim(),
-        'p_item_quantity': draft.itemQuantity,
-        'p_item_unit': draft.itemUnit.trim(),
         'p_notes': draft.notes.trim(),
         'p_ktp_photo_path': draft.ktpPhotoPath,
-        'p_item_photo_path': draft.itemPhotoPath,
-        'p_delivery_order_photo_path': draft.deliveryOrderPhotoPath,
         'p_vehicle_photo_path': draft.vehiclePhotoPath,
       },
     );
@@ -311,7 +297,7 @@ class SupabaseVisitRepository implements VisitRepository {
     required AppUser officer,
   }) async {
     await _client.rpc(
-      'checkout_supplier_visit',
+      'checkout_visitor_visit',
       params: {
         'p_visit_id': visit.id,
         'p_check_out_officer_id': officer.uid,
@@ -337,25 +323,21 @@ class SupabaseVisitRepository implements VisitRepository {
   @override
   Future<void> updateVisitByAdmin({
     required Visit original,
-    required String supplierName,
+    required String visitorName,
     required String companyName,
     required String phoneNumber,
-    required String itemName,
+    required String visitPurpose,
+    required String hostTarget,
     required String vehiclePlate,
-    required String deliveryOrderNumber,
-    double? itemQuantity,
-    required String itemUnit,
     required String notes,
   }) async {
     await _client.from('kunjungan').update({
-      'supplier_name': supplierName.trim(),
+      'visitor_name': visitorName.trim(),
       'company_name': companyName.trim(),
       'phone_number': phoneNumber.trim(),
-      'item_name': itemName.trim(),
+      'visit_purpose': visitPurpose.trim(),
+      'host_target': hostTarget.trim(),
       'vehicle_plate': vehiclePlate.trim().toUpperCase(),
-      'delivery_order_number': deliveryOrderNumber.trim(),
-      'item_quantity': itemQuantity,
-      'item_unit': itemUnit.trim(),
       'notes': notes.trim(),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }).eq('id', original.id);

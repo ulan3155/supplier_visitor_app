@@ -6,9 +6,7 @@ import '../core/config/app_config.dart';
 
 enum EvidenceType {
   ktp('ktp', 'Foto KTP Jaminan'),
-  barang('barang', 'Foto Barang'),
-  suratJalan('surat_jalan', 'Foto Surat Jalan'),
-  kendaraan('kendaraan', 'Foto Plat Kendaraan');
+  kendaraan('kendaraan', 'Foto Kendaraan / Tamu');
 
   const EvidenceType(this.fileName, this.label);
   final String fileName;

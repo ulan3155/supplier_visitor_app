@@ -1,11 +1,11 @@
-# PosGate — Aplikasi Penerimaan Barang Supplier (Flutter Android + Web)
+# PosGate — Aplikasi Keamanan Kunjungan Pos Security (Flutter Android + Web)
 
-Aplikasi pencatatan penerimaan barang supplier di Pos Security berbasis **Full Flutter (Android + Web)** sesuai diagram **ASI Penerimaan Barang dari Supplier**, dilengkapi:
-- **Check-in Supplier** (identitas supplier, barang, jaminan KTP, plat kendaraan, no. surat jalan, jumlah/satuan, foto bukti opsional, validasi wajib *Data lengkap?*).
+Aplikasi pencatatan keamanan kunjungan tamu/vendor/kurir di Pos Security berbasis **Full Flutter (Android + Web)**, dilengkapi:
+- **Check-in Pengunjung** (identitas pengunjung, instansi/perusahaan, keperluan kunjungan, tujuan/menemui, jaminan KTP, plat kendaraan, foto KTP/kendaraan opsional, validasi wajib *Data lengkap?*).
 - **Master Kartu VISITOR Anti-Duplikat + QR Code (`VIS-01` s/d `VIS-20`)** + **Cetak PDF Kartu VISITOR QR** siap pakai.
 - **Scan QR Pengembalian (Check-out)** untuk mempercepat serah terima kartu VISITOR & pengembalian KTP jaminan.
 - **Dashboard & Riwayat Real-Time** dengan indikator **Overstay** (lewat batas jam atau beda hari).
-- **Laporan Penerimaan Barang** lengkap dengan filter periode/status serta **Print / Export PDF**.
+- **Laporan Keamanan Kunjungan** lengkap dengan filter periode/status serta **Print / Export PDF**.
 - **Multi-Role (`Petugas Security` vs `Admin / Supervisor`)** + **Dual Theme (`Light Industrial` & `Dark Shift`)**.
 - **Arsitektur Hybrid**: Firebase-first (Firebase Auth + Cloud Firestore + `firestore.rules`) dengan adapter **Supabase Postgres & Supabase Storage** (`supabase/schema.sql`) yang siap aktif lewat `--dart-define`.
 

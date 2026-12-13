@@ -6,7 +6,7 @@ import '../core/utils/date_formatters.dart';
 import '../models/visit.dart';
 import 'visitor_card_badge.dart';
 
-/// ASI Check-out Confirmation Dialog:
+/// Check-out Confirmation Dialog:
 /// Verifies both physical VISITOR card return and KTP handover before
 /// marking the visit `Selesai`.
 class CheckOutConfirmDialog extends StatefulWidget {
@@ -101,7 +101,7 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
               Text('Konfirmasi pengembalian kartu', style: textTheme.titleLarge),
               const SizedBox(height: 4),
               Text(
-                'Pastikan kartu VISITOR diterima kembali dan KTP jaminan sudah diserahkan ke supplier.',
+                'Pastikan kartu VISITOR diterima kembali dan KTP jaminan sudah diserahkan ke pengunjung.',
                 style: textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
@@ -116,9 +116,15 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _row(context, 'Supplier', '${v.supplierName} (${v.companyName})'),
+                    _row(context, 'Pengunjung', '${v.visitorName} (${v.companyName})'),
                     const SizedBox(height: 6),
-                    _row(context, 'Barang', v.itemName),
+                    _row(
+                      context,
+                      'Keperluan',
+                      v.hostTarget.isEmpty
+                          ? v.visitPurpose
+                          : '${v.visitPurpose} · ${v.hostTarget}',
+                    ),
                     const SizedBox(height: 6),
                     _row(
                       context,
@@ -151,7 +157,7 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
                 controlAffinity: ListTileControlAffinity.leading,
                 dense: true,
                 title: Text(
-                  'KTP jaminan sudah diserahkan kembali ke supplier',
+                  'KTP jaminan sudah diserahkan kembali ke pengunjung',
                   style: textTheme.bodyMedium,
                 ),
               ),

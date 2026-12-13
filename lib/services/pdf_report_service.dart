@@ -18,7 +18,7 @@ class PdfReportService {
     required String generatedBy,
   }) async {
     final doc = pw.Document(
-      title: 'Laporan Penerimaan Barang Supplier',
+      title: 'Laporan Kunjungan Pos Security',
       author: generatedBy,
     );
 
@@ -58,7 +58,7 @@ class PdfReportService {
                     ),
                     pw.SizedBox(height: 2),
                     pw.Text(
-                      'Laporan Penerimaan Barang dari Supplier — ${settings.siteLocation}',
+                      'Laporan Keamanan Kunjungan Tamu & Visitor — ${settings.siteLocation}',
                       style: const pw.TextStyle(
                         fontSize: 10,
                         color: inkSecondary,
@@ -100,7 +100,7 @@ class PdfReportService {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                'PosGate — Log Penerimaan Barang Supplier',
+                'PosGate — Log Keamanan Kunjungan Pos Security',
                 style: const pw.TextStyle(fontSize: 8, color: inkSecondary),
               ),
               pw.Text(
@@ -132,7 +132,7 @@ class PdfReportService {
               ),
               child: pw.Center(
                 child: pw.Text(
-                  'Tidak ada data penerimaan barang pada periode yang dipilih.',
+                  'Tidak ada data kunjungan pada periode yang dipilih.',
                   style: const pw.TextStyle(fontSize: 10, color: inkSecondary),
                 ),
               ),
@@ -156,7 +156,7 @@ class PdfReportService {
                 1: const pw.FixedColumnWidth(52),
                 2: const pw.FlexColumnWidth(1.5),
                 3: const pw.FlexColumnWidth(1.6),
-                4: const pw.FlexColumnWidth(1.0),
+                4: const pw.FixedColumnWidth(72),
                 5: const pw.FixedColumnWidth(68),
                 6: const pw.FixedColumnWidth(68),
                 7: const pw.FixedColumnWidth(54),
@@ -165,9 +165,9 @@ class PdfReportService {
               headers: const [
                 'No',
                 'Kartu',
-                'Supplier / PT',
-                'Barang & Jumlah',
-                'Plat / Surat Jalan',
+                'Pengunjung / Instansi',
+                'Keperluan & Tujuan',
+                'Plat Kendaraan',
                 'Masuk',
                 'Keluar',
                 'Status',
@@ -179,13 +179,9 @@ class PdfReportService {
                 final statusText = overstay
                     ? 'Overstay'
                     : v.status.label;
-                final platSj = [
-                  if (v.vehiclePlate.isNotEmpty) v.vehiclePlate,
-                  if (v.deliveryOrderNumber.isNotEmpty) 'SJ: ${v.deliveryOrderNumber}',
-                ].join('\n');
-                final barang = v.quantitySummary == '-'
-                    ? v.itemName
-                    : '${v.itemName}\n(${v.quantitySummary})';
+                final keperluan = v.hostTarget.isEmpty
+                    ? v.visitPurpose
+                    : '${v.visitPurpose}\nTujuan: ${v.hostTarget}';
                 final petugas = v.checkOutOfficerName != null &&
                         v.checkOutOfficerName!.isNotEmpty &&
                         v.checkOutOfficerName != v.checkInOfficerName
@@ -194,9 +190,9 @@ class PdfReportService {
                 return [
                   '${index + 1}',
                   v.visitorCardNumber,
-                  '${v.supplierName}\n${v.companyName}\n${v.phoneNumber}',
-                  barang,
-                  platSj.isEmpty ? '-' : platSj,
+                  '${v.visitorName}\n${v.companyName}\n${v.phoneNumber}',
+                  keperluan,
+                  v.vehiclePlate.isEmpty ? '-' : v.vehiclePlate,
                   '${DateFormatters.dateShort(v.checkInAt)}\n${DateFormatters.time(v.checkInAt)}',
                   v.checkOutAt != null
                       ? '${DateFormatters.dateShort(v.checkOutAt!)}\n${DateFormatters.time(v.checkOutAt!)}'

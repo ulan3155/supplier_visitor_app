@@ -103,7 +103,7 @@ class _ReportScreenState extends State<ReportScreen> {
         generatedBy: widget.currentUser.name,
       );
       final fileName =
-          'laporan_penerimaan_${DateFormatters.dateShort(_startDate).replaceAll('/', '-')}.pdf';
+          'laporan_kunjungan_${DateFormatters.dateShort(_startDate).replaceAll('/', '-')}.pdf';
       if (shareOnly) {
         await Printing.sharePdf(bytes: bytes, filename: fileName);
       } else {
@@ -152,7 +152,7 @@ class _ReportScreenState extends State<ReportScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Laporan Penerimaan Barang',
+                        'Laporan Keamanan Kunjungan',
                         style: textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 4),
@@ -290,7 +290,7 @@ class _ReportScreenState extends State<ReportScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 36),
                         child: Center(
                           child: Text(
-                            'Tidak ada data penerimaan barang pada periode ini',
+                            'Tidak ada data kunjungan pada periode ini',
                             style: textTheme.bodyMedium?.copyWith(
                               color: p.textMuted,
                             ),
@@ -308,8 +308,8 @@ class _ReportScreenState extends State<ReportScreen> {
                           columns: const [
                             DataColumn(label: Text('No')),
                             DataColumn(label: Text('Kartu')),
-                            DataColumn(label: Text('Supplier / PT')),
-                            DataColumn(label: Text('Barang')),
+                            DataColumn(label: Text('Pengunjung / Instansi')),
+                            DataColumn(label: Text('Keperluan')),
                             DataColumn(label: Text('Masuk')),
                             DataColumn(label: Text('Keluar')),
                             DataColumn(label: Text('Status')),
@@ -341,13 +341,13 @@ class _ReportScreenState extends State<ReportScreen> {
                                   ),
                                 ),
                                 DataCell(
-                                  Text('${v.supplierName} (${v.companyName})'),
+                                  Text('${v.visitorName} (${v.companyName})'),
                                 ),
                                 DataCell(
                                   Text(
-                                    v.quantitySummary == '-'
-                                        ? v.itemName
-                                        : '${v.itemName} (${v.quantitySummary})',
+                                    v.hostTarget.isEmpty
+                                        ? v.visitPurpose
+                                        : '${v.visitPurpose} · ${v.hostTarget}',
                                   ),
                                 ),
                                 DataCell(

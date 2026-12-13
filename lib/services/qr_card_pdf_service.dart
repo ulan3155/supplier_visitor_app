@@ -112,7 +112,7 @@ class QrCardPdfService {
                 ),
                 pw.SizedBox(height: 2),
                 pw.Text(
-                  'KARTU VISITOR SUPPLIER',
+                  'KARTU VISITOR',
                   style: pw.TextStyle(
                     fontSize: 10.5,
                     fontWeight: pw.FontWeight.bold,

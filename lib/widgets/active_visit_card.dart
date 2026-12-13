@@ -6,7 +6,7 @@ import '../core/utils/date_formatters.dart';
 import '../models/visit.dart';
 import 'visitor_card_badge.dart';
 
-/// Moment 1: Physical-pass-inspired card for an active supplier visit.
+/// Moment 1: Physical-pass-inspired card for an active visitor.
 class ActiveVisitCard extends StatelessWidget {
   const ActiveVisitCard({
     super.key,
@@ -77,7 +77,7 @@ class ActiveVisitCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              visit.companyName,
+              visit.visitorName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: textTheme.titleMedium?.copyWith(
@@ -86,7 +86,7 @@ class ActiveVisitCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '${visit.supplierName} · ${visit.phoneNumber}',
+              '${visit.companyName} · ${visit.phoneNumber}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: textTheme.bodySmall,
@@ -104,13 +104,13 @@ class ActiveVisitCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(LucideIcons.package, size: 15, color: p.textSecondary),
+                      Icon(LucideIcons.clipboardList, size: 15, color: p.textSecondary),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          visit.quantitySummary == '-'
-                              ? visit.itemName
-                              : '${visit.itemName} (${visit.quantitySummary})',
+                          visit.hostTarget.isEmpty
+                              ? visit.visitPurpose
+                              : '${visit.visitPurpose} · ${visit.hostTarget}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.bodyMedium?.copyWith(
@@ -120,20 +120,15 @@ class ActiveVisitCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (visit.vehiclePlate.isNotEmpty ||
-                      visit.deliveryOrderNumber.isNotEmpty) ...[
+                  if (visit.vehiclePlate.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Icon(LucideIcons.truck, size: 15, color: p.textMuted),
+                        Icon(LucideIcons.car, size: 15, color: p.textMuted),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            [
-                              if (visit.vehiclePlate.isNotEmpty) visit.vehiclePlate,
-                              if (visit.deliveryOrderNumber.isNotEmpty)
-                                'SJ ${visit.deliveryOrderNumber}',
-                            ].join(' · '),
+                            visit.vehiclePlate,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTheme.mono(

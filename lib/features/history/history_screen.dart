@@ -89,11 +89,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
       if (_query.trim().isNotEmpty) {
         final q = _query.trim().toLowerCase();
         return v.visitorCardNumber.toLowerCase().contains(q) ||
-            v.supplierName.toLowerCase().contains(q) ||
+            v.visitorName.toLowerCase().contains(q) ||
             v.companyName.toLowerCase().contains(q) ||
-            v.itemName.toLowerCase().contains(q) ||
-            v.vehiclePlate.toLowerCase().contains(q) ||
-            v.deliveryOrderNumber.toLowerCase().contains(q);
+            v.visitPurpose.toLowerCase().contains(q) ||
+            v.hostTarget.toLowerCase().contains(q) ||
+            v.vehiclePlate.toLowerCase().contains(q);
       }
       return true;
     }).toList();
@@ -115,7 +115,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         Text('Riwayat Kunjungan', style: textTheme.headlineMedium),
                         const SizedBox(height: 4),
                         Text(
-                          '${filtered.length} dari ${widget.visits.length} log penerimaan barang ditampilkan',
+                          '${filtered.length} dari ${widget.visits.length} log kunjungan ditampilkan',
                           style: textTheme.bodySmall,
                         ),
                       ],
@@ -136,7 +136,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     child: TextField(
                       onChanged: (val) => setState(() => _query = val),
                       decoration: const InputDecoration(
-                        hintText: 'Cari supplier, PT, barang, kartu, plat',
+                        hintText: 'Cari pengunjung, instansi, keperluan, kartu, plat',
                         prefixIcon: Icon(LucideIcons.search, size: 16),
                       ),
                     ),
@@ -238,9 +238,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
             showCheckboxColumn: false,
             columns: const [
               DataColumn(label: Text('Kartu')),
-              DataColumn(label: Text('Supplier & PT')),
-              DataColumn(label: Text('Barang')),
-              DataColumn(label: Text('Plat / Surat Jalan')),
+              DataColumn(label: Text('Pengunjung & Instansi')),
+              DataColumn(label: Text('Keperluan & Tujuan')),
+              DataColumn(label: Text('Plat Kendaraan')),
               DataColumn(label: Text('Masuk')),
               DataColumn(label: Text('Keluar')),
               DataColumn(label: Text('Status')),
@@ -273,13 +273,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          v.companyName,
+                          v.visitorName,
                           style: textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                         Text(
-                          '${v.supplierName} · ${v.phoneNumber}',
+                          '${v.companyName} · ${v.phoneNumber}',
                           style: textTheme.labelSmall,
                         ),
                       ],
@@ -290,19 +290,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(v.itemName, style: textTheme.bodyMedium),
-                        if (v.quantitySummary != '-')
-                          Text(v.quantitySummary, style: textTheme.labelSmall),
+                        Text(v.visitPurpose, style: textTheme.bodyMedium),
+                        if (v.hostTarget.isNotEmpty)
+                          Text(v.hostTarget, style: textTheme.labelSmall),
                       ],
                     ),
                   ),
                   DataCell(
                     Text(
-                      [
-                        if (v.vehiclePlate.isNotEmpty) v.vehiclePlate,
-                        if (v.deliveryOrderNumber.isNotEmpty)
-                          v.deliveryOrderNumber,
-                      ].join(' · ').ifEmpty('-'),
+                      v.vehiclePlate.ifEmpty('-'),
                       style: AppTheme.mono(color: p.textSecondary, fontSize: 12),
                     ),
                   ),
@@ -394,7 +390,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        v.companyName,
+                        v.visitorName,
                         style: textTheme.titleSmall?.copyWith(
                           color: p.textPrimary,
                           fontWeight: FontWeight.w600,
@@ -402,7 +398,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${v.supplierName} · ${v.itemName}',
+                        '${v.companyName} · ${v.visitPurpose}',
                         style: textTheme.bodySmall,
                       ),
                     ],

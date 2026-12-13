@@ -1,11 +1,11 @@
 {
-    "name": "PosGate — Penerimaan Barang Supplier",
+    "name": "PosGate — Keamanan Kunjungan Pos Security",
     "short_name": "PosGate",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0E1012",
     "theme_color": "#B45309",
-    "description": "Aplikasi pencatatan penerimaan barang supplier & kartu VISITOR QR di pos security.",
+    "description": "Aplikasi keamanan kunjungan tamu & kartu VISITOR QR di pos security.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

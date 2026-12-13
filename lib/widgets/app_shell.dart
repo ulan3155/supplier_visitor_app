@@ -251,7 +251,7 @@ class _AppShellState extends State<AppShell> {
                     children: [
                       Text(AppConfig.appName, style: textTheme.titleMedium),
                       Text(
-                        'Pos Penerimaan',
+                        'Pos Keamanan',
                         style: textTheme.labelSmall,
                       ),
                     ],

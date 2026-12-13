@@ -3,13 +3,13 @@ import 'package:supplier_visitor_app/core/utils/date_formatters.dart';
 import 'package:supplier_visitor_app/models/visit.dart';
 
 void main() {
-  group('VisitValidator (ASI Data lengkap? branch)', () {
-    test('fails with Data belum lengkap when required ASI fields are missing', () {
+  group('VisitValidator (Data lengkap? branch)', () {
+    test('fails with Data belum lengkap when required visitor fields are missing', () {
       const incomplete = VisitDraft(
-        supplierName: '',
+        visitorName: '',
         companyName: '',
         phoneNumber: '081',
-        itemName: '',
+        visitPurpose: '',
         ktpGuaranteed: false,
         visitorCardId: '',
         visitorCardNumber: '',
@@ -19,27 +19,26 @@ void main() {
       expect(result.isValid, isFalse);
       expect(result.summaryMessage, contains('Data belum lengkap'));
       expect(result.fieldErrors.keys, containsAll([
-        'supplierName',
+        'visitorName',
         'companyName',
         'phoneNumber',
-        'itemName',
+        'visitPurpose',
         'ktpGuaranteed',
         'visitorCard',
       ]));
     });
 
-    test('passes when all mandatory ASI fields are present', () {
+    test('passes when all mandatory visitor fields are present', () {
       const valid = VisitDraft(
-        supplierName: 'Budi Santoso',
-        companyName: 'PT Sinar Logistik',
+        visitorName: 'Budi Santoso',
+        companyName: 'PT Sinar Mandiri',
         phoneNumber: '081234567890',
-        itemName: 'Pelat Baja 3mm',
+        visitPurpose: 'Tamu / Meeting',
+        hostTarget: 'Bpk. Andi (HRD)',
         ktpGuaranteed: true,
         visitorCardId: 'VIS-04',
         visitorCardNumber: 'VIS-04',
         vehiclePlate: 'B 9241 TXU',
-        itemQuantity: 20,
-        itemUnit: 'Lembar',
       );
 
       final result = VisitValidator.validateDraft(valid);

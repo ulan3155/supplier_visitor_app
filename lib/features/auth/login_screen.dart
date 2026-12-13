@@ -173,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Pencatatan penerimaan barang supplier & kartu VISITOR QR',
+          'Keamanan kunjungan tamu & kartu VISITOR QR',
           style: textTheme.bodySmall,
         ),
       ],
@@ -203,12 +203,12 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 20),
         Text(
-          'Log penerimaan barang supplier di pos security',
+          'Log keamanan kunjungan pos security',
           style: textTheme.headlineSmall,
         ),
         const SizedBox(height: 8),
         Text(
-          'Catat kedatangan supplier, tukar KTP dengan kartu VISITOR berkode QR, pantau durasi bongkar muat, dan cetak laporan penerimaan barang.',
+          'Catat setiap tamu, vendor, atau kurir yang masuk, tukar KTP dengan kartu VISITOR berkode QR, pantau durasi kunjungan, dan cetak laporan.',
           style: textTheme.bodyMedium?.copyWith(color: p.textSecondary),
         ),
         const SizedBox(height: 24),
@@ -243,14 +243,14 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 14),
               Text(
-                'PT Sinar Baja Logistik',
+                'Hendra Wijaya',
                 style: textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                'Hendra Wijaya · Pelat Baja 3mm (24 lembar)',
+                'PT Sinar Baja · Meeting Ruang Operasional',
                 style: textTheme.bodySmall,
               ),
               const SizedBox(height: 12),

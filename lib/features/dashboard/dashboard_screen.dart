@@ -155,9 +155,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (_search.trim().isEmpty) return true;
       final q = _search.trim().toLowerCase();
       return v.visitorCardNumber.toLowerCase().contains(q) ||
-          v.supplierName.toLowerCase().contains(q) ||
+          v.visitorName.toLowerCase().contains(q) ||
           v.companyName.toLowerCase().contains(q) ||
-          v.itemName.toLowerCase().contains(q) ||
+          v.visitPurpose.toLowerCase().contains(q) ||
+          v.hostTarget.toLowerCase().contains(q) ||
           v.vehiclePlate.toLowerCase().contains(q);
     }).toList();
 
@@ -180,7 +181,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Pos Penerimaan Hari Ini',
+                        'Pos Keamanan Hari Ini',
                         style: textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 4),
@@ -290,7 +291,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         child: _StatCard(
                           label: 'Total tercatat',
                           value: '${widget.visits.length}',
-                          meta: 'Log penerimaan tersinkronisasi',
+                          meta: 'Log kunjungan tersinkronisasi',
                         ),
                       ),
                     ],
@@ -319,7 +320,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: TextField(
                       onChanged: (v) => setState(() => _search = v),
                       decoration: const InputDecoration(
-                        hintText: 'Cari kartu, supplier, PT, plat',
+                        hintText: 'Cari kartu, pengunjung, instansi, plat',
                         prefixIcon: Icon(LucideIcons.search, size: 16),
                       ),
                     ),
@@ -372,7 +373,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Catat kedatangan supplier baru saat melapor ke pos security.',
+                        'Catat kedatangan pengunjung baru saat melapor ke pos security.',
                         style: textTheme.bodySmall,
                         textAlign: TextAlign.center,
                       ),
@@ -451,7 +452,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               tone: BadgeTone.completed,
                             ),
                             title: Text(
-                              '${v.companyName} — ${v.itemName}',
+                              '${v.visitorName} (${v.companyName}) — ${v.visitPurpose}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: textTheme.bodyMedium?.copyWith(
@@ -459,7 +460,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ),
                             ),
                             subtitle: Text(
-                              '${v.supplierName} · Masuk ${DateFormatters.time(v.checkInAt)} · Keluar ${v.checkOutAt != null ? DateFormatters.time(v.checkOutAt!) : '-'}',
+                              'Masuk ${DateFormatters.time(v.checkInAt)} · Keluar ${v.checkOutAt != null ? DateFormatters.time(v.checkOutAt!) : '-'}',
                               style: textTheme.bodySmall,
                             ),
                             trailing: const StatusLabel(
