@@ -226,7 +226,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   ),
                   ChoiceChip(
                     showCheckmark: false,
-                    label: const Text('Instansi / Darurat'),
+                    label: const Text('Rombongan / Darurat'),
                     selected: _statusFilter == 'khusus',
                     onSelected: (_) =>
                         setState(() => _statusFilter = 'khusus'),

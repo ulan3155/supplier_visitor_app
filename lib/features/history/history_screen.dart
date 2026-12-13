@@ -239,7 +239,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     _filterChip('Dipinjam', _HistoryFilter.active),
                     _filterChip('Selesai', _HistoryFilter.completed),
                     _filterChip('Overstay', _HistoryFilter.overstay),
-                    _filterChip('Instansi / Darurat', _HistoryFilter.special),
+                    _filterChip('Rombongan / Darurat', _HistoryFilter.special),
                     OutlinedButton.icon(
                       onPressed: _pickRange,
                       icon: const Icon(LucideIcons.calendar, size: 15),

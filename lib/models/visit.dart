@@ -20,8 +20,8 @@ enum VisitStatus {
 }
 
 enum VisitCategory {
-  reguler('Reguler / Perorangan', 'Tamu umum, vendor, kurir'),
-  instansi('Instansi / Rombongan', 'Dinas, rombongan, instansi resmi'),
+  reguler('Perorangan', 'Tamu umum, vendor, kurir'),
+  instansi('Rombongan', 'Dinas, rombongan, instansi resmi'),
   darurat('Darurat (Fast-Track)', 'Medis, Damkar, Polisi, Kritis, VIP');
 
   const VisitCategory(this.label, this.subtitle);

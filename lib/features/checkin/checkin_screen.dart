@@ -484,7 +484,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     return PosPageLayout(
       title: 'Check-In Tamu Digital',
       subtitle:
-          'Pilih mode Check-In sesuai kategori tamu (Reguler, Instansi/Rombongan, atau Darurat).',
+          'Pilih mode Check-In sesuai kategori tamu (Perorangan, Rombongan, atau Darurat).',
       children: [
         // 3 Mode Selector
         _buildModeSelector(context),
@@ -578,8 +578,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
     if (_category == VisitCategory.instansi && _isCollectiveCard) {
       return _selectedCards.isEmpty
-          ? 'Check-In Instansi (Tanpa Kartu Satuan)'
-          : 'Check-In Instansi (Kartu Kolektif)';
+          ? 'Check-In Rombongan (Tanpa Kartu Satuan)'
+          : 'Check-In Rombongan (Kartu Kolektif)';
     }
     return _selectedCards.length > 1
         ? 'Check-In & Pinjamkan ${_selectedCards.length} Kartu'
