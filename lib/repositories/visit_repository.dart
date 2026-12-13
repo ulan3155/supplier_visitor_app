@@ -131,14 +131,15 @@ class FirestoreVisitRepository implements VisitRepository {
     final visitRef = forcedVisitId != null
         ? _visitsRef.doc(forcedVisitId)
         : _visitsRef.doc();
-    final hasCard = draft.visitorCardId.trim().isNotEmpty;
+    final requestedCardIds = draft.effectiveCardIds;
+    final hasCards = requestedCardIds.isNotEmpty;
     final resolvedName = draft.visitorName.trim().isNotEmpty
         ? draft.visitorName.trim()
         : (draft.visitCategory == VisitCategory.darurat
             ? 'Tim ${draft.companyName.trim()}'
             : 'Perwakilan ${draft.companyName.trim()}');
 
-    if (!hasCard) {
+    if (!hasCards) {
       final now = DateTime.now();
       final visit = Visit(
         id: visitRef.id,
@@ -157,6 +158,8 @@ class FirestoreVisitRepository implements VisitRepository {
         ktpGuaranteed: draft.ktpGuaranteed,
         visitorCardId: '',
         visitorCardNumber: '',
+        visitorCardIds: const <String>[],
+        visitorCardNumbers: const <String>[],
         checkInAt: now,
         checkOutAt: null,
         status: VisitStatus.dipinjam,
@@ -176,25 +179,38 @@ class FirestoreVisitRepository implements VisitRepository {
       return visit;
     }
 
-    final cardRef = _cardsRef.doc(draft.visitorCardId);
+    final uniqueIds = requestedCardIds.toSet().toList();
+    final cardRefs = uniqueIds.map((id) => _cardsRef.doc(id)).toList();
 
     return _firestore.runTransaction<Visit>((tx) async {
-      final cardSnap = await tx.get(cardRef);
-      if (!cardSnap.exists) {
-        throw Exception('Kartu VISITOR ${draft.visitorCardNumber} tidak ditemukan');
-      }
-      final card = VisitorCard.fromFirestore(cardSnap);
-      if (card.status != VisitorCardStatus.tersedia) {
-        throw Exception(
-          'Kartu ${card.cardNumber} tidak tersedia (${card.status.label}). Pilih kartu lain.',
-        );
+      final lockedCards = <VisitorCard>[];
+      for (final cardRef in cardRefs) {
+        final cardSnap = await tx.get(cardRef);
+        if (!cardSnap.exists) {
+          throw Exception('Kartu VISITOR ${cardRef.id} tidak ditemukan');
+        }
+        final card = VisitorCard.fromFirestore(cardSnap);
+        if (card.status != VisitorCardStatus.tersedia) {
+          throw Exception(
+            'Kartu ${card.cardNumber} tidak tersedia (${card.status.label}). Pilih kartu lain.',
+          );
+        }
+        lockedCards.add(card);
       }
 
       final now = DateTime.now();
+      final cardIds = lockedCards.map((c) => c.id).toList();
+      final cardNumbers = lockedCards.map((c) => c.cardNumber).toList();
+      final effectivePersonCount =
+          (draft.personCount < lockedCards.length
+                  ? lockedCards.length
+                  : draft.personCount)
+              .clamp(1, 500);
+
       final visit = Visit(
         id: visitRef.id,
         visitCategory: draft.visitCategory,
-        personCount: draft.personCount.clamp(1, 500),
+        personCount: effectivePersonCount,
         officialLetterNumber: draft.officialLetterNumber.trim(),
         visitorName: resolvedName,
         companyName: draft.companyName.trim(),
@@ -206,8 +222,10 @@ class FirestoreVisitRepository implements VisitRepository {
             ? draft.guaranteedIdTypeOther.trim()
             : '',
         ktpGuaranteed: draft.ktpGuaranteed,
-        visitorCardId: card.id,
-        visitorCardNumber: card.cardNumber,
+        visitorCardId: cardIds.first,
+        visitorCardNumber: cardNumbers.first,
+        visitorCardIds: cardIds,
+        visitorCardNumbers: cardNumbers,
         checkInAt: now,
         checkOutAt: null,
         status: VisitStatus.dipinjam,
@@ -225,11 +243,13 @@ class FirestoreVisitRepository implements VisitRepository {
       );
 
       tx.set(visitRef, visit.toFirestore());
-      tx.update(cardRef, {
-        'status': VisitorCardStatus.dipinjam.value,
-        'activeVisitId': visit.id,
-        'updatedAt': Timestamp.fromDate(now),
-      });
+      for (final cardRef in cardRefs) {
+        tx.update(cardRef, {
+          'status': VisitorCardStatus.dipinjam.value,
+          'activeVisitId': visit.id,
+          'updatedAt': Timestamp.fromDate(now),
+        });
+      }
 
       return visit;
     });
@@ -241,8 +261,8 @@ class FirestoreVisitRepository implements VisitRepository {
     required AppUser officer,
   }) async {
     final visitRef = _visitsRef.doc(visit.id);
-    final hasCard = visit.hasVisitorCard;
-    final cardRef = hasCard ? _cardsRef.doc(visit.visitorCardId) : null;
+    final cardIds = visit.allCardIds;
+    final cardRefs = cardIds.map((id) => _cardsRef.doc(id)).toList();
 
     await _firestore.runTransaction((tx) async {
       final visitSnap = await tx.get(visitRef);
@@ -254,9 +274,10 @@ class FirestoreVisitRepository implements VisitRepository {
         throw Exception('Kunjungan ini sudah berstatus Selesai');
       }
 
-      DocumentSnapshot<Map<String, dynamic>>? cardSnap;
-      if (cardRef != null) {
-        cardSnap = await tx.get(cardRef);
+      final existingCardRefs = <DocumentReference<Map<String, dynamic>>>[];
+      for (final ref in cardRefs) {
+        final snap = await tx.get(ref);
+        if (snap.exists) existingCardRefs.add(ref);
       }
       final now = DateTime.now();
 
@@ -270,8 +291,8 @@ class FirestoreVisitRepository implements VisitRepository {
         'updatedAt': Timestamp.fromDate(now),
       });
 
-      if (cardRef != null && cardSnap != null && cardSnap.exists) {
-        tx.update(cardRef, {
+      for (final ref in existingCardRefs) {
+        tx.update(ref, {
           'status': VisitorCardStatus.tersedia.value,
           'activeVisitId': null,
           'updatedAt': Timestamp.fromDate(now),
@@ -334,17 +355,20 @@ class FirestoreVisitRepository implements VisitRepository {
   @override
   Future<void> deleteVisitByAdmin(Visit visit) async {
     final visitRef = _visitsRef.doc(visit.id);
-    final hasCard = visit.hasVisitorCard;
-    final cardRef = hasCard ? _cardsRef.doc(visit.visitorCardId) : null;
+    final cardRefs = visit.allCardIds.map((id) => _cardsRef.doc(id)).toList();
 
     await _firestore.runTransaction((tx) async {
       final visitSnap = await tx.get(visitRef);
       if (!visitSnap.exists) return;
       final current = Visit.fromFirestore(visitSnap);
-      if (current.isActive && cardRef != null) {
-        final cardSnap = await tx.get(cardRef);
-        if (cardSnap.exists) {
-          tx.update(cardRef, {
+      if (current.isActive && cardRefs.isNotEmpty) {
+        final existing = <DocumentReference<Map<String, dynamic>>>[];
+        for (final ref in cardRefs) {
+          final snap = await tx.get(ref);
+          if (snap.exists) existing.add(ref);
+        }
+        for (final ref in existing) {
+          tx.update(ref, {
             'status': VisitorCardStatus.tersedia.value,
             'activeVisitId': null,
             'updatedAt': Timestamp.fromDate(DateTime.now()),
@@ -449,9 +473,10 @@ class SupabaseVisitRepository implements VisitRepository {
                 ? draft.guaranteedIdTypeOther.trim()
                 : '',
         'p_ktp_guaranteed': draft.ktpGuaranteed,
-        'p_visitor_card_id': draft.visitorCardId.trim().isEmpty
+        'p_visitor_card_id': draft.effectiveCardIds.isEmpty
             ? null
-            : draft.visitorCardId.trim(),
+            : draft.effectiveCardIds.first,
+        'p_visitor_card_ids': draft.effectiveCardIds,
         'p_check_in_officer_id': officer.uid,
         'p_check_in_officer_name': officer.name,
         'p_vehicle_plate': draft.vehiclePlate.trim().toUpperCase(),
@@ -522,7 +547,7 @@ class SupabaseVisitRepository implements VisitRepository {
         'status': 'tersedia',
         'active_visit_id': null,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
-      }).eq('id', visit.visitorCardId);
+      }).inFilter('id', visit.allCardIds);
     }
     await _client.from('kunjungan').delete().eq('id', visit.id);
   }

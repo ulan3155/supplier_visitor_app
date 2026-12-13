@@ -312,6 +312,8 @@ class VisitDetailSheet extends StatelessWidget {
                     _infoGrid(context, [
                       ('Kategori', visit.visitCategory.label),
                       ('Jumlah orang', '${visit.personCount} orang'),
+                      if (visit.hasVisitorCard)
+                        ('Kartu VISITOR', visit.allCardsSummary),
                       if (visit.officialLetterNumber.isNotEmpty)
                         ('No. Surat Tugas', visit.officialLetterNumber),
                       ('Keperluan', visit.visitPurpose),

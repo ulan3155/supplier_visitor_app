@@ -197,7 +197,7 @@ class PdfReportService {
                     : v.checkInOfficerName;
                 return [
                   '${index + 1}',
-                  v.displayCardTag,
+                  v.hasVisitorCard ? v.allCardsSummary : v.displayCardTag,
                   pengunjung,
                   keperluan,
                   v.vehiclePlate.isEmpty ? '-' : v.vehiclePlate,

@@ -129,6 +129,10 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _row(context, 'Kategori', v.visitCategory.label),
+                    if (v.allCardNumbers.length > 1) ...[
+                      const SizedBox(height: 6),
+                      _row(context, 'Daftar kartu', v.allCardsSummary),
+                    ],
                     const SizedBox(height: 6),
                     _row(
                       context,
@@ -171,7 +175,9 @@ class _CheckOutConfirmDialogState extends State<CheckOutConfirmDialog> {
                     controlAffinity: ListTileControlAffinity.leading,
                     dense: true,
                     title: Text(
-                      'Kartu VISITOR ${v.visitorCardNumber} sudah diterima kembali',
+                      v.allCardNumbers.length > 1
+                          ? 'Semua ${v.allCardNumbers.length} kartu VISITOR (${v.allCardsSummary}) sudah diterima kembali'
+                          : 'Kartu VISITOR ${v.visitorCardNumber} sudah diterima kembali',
                       style: textTheme.bodyMedium,
                     ),
                   ),

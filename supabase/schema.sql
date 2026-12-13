@@ -74,6 +74,8 @@ create table if not exists public.kunjungan (
   ktp_guaranteed boolean not null default true,
   visitor_card_id text null references public.kartu_visitor(id),
   visitor_card_number text not null default '',
+  visitor_card_ids text[] not null default '{}',
+  visitor_card_numbers text[] not null default '{}',
   check_in_at timestamptz not null default now(),
   check_out_at timestamptz null,
   status text not null default 'dipinjam' check (status in ('dipinjam', 'selesai')),
@@ -115,6 +117,7 @@ create or replace function public.checkin_visitor_visit(
   p_guaranteed_id_type_other text default '',
   p_ktp_guaranteed boolean default true,
   p_visitor_card_id text default null,
+  p_visitor_card_ids text[] default '{}',
   p_check_in_officer_id text default '',
   p_check_in_officer_name text default '',
   p_vehicle_plate text default '',
@@ -129,32 +132,46 @@ as $$
 declare
   v_card public.kartu_visitor;
   v_visit public.kunjungan;
-  v_card_id text := nullif(trim(coalesce(p_visitor_card_id, '')), '');
-  v_card_number text := '';
+  v_ids text[] := coalesce(p_visitor_card_ids, '{}');
+  v_nums text[] := '{}';
+  v_cid text;
+  v_primary_id text := null;
+  v_primary_num text := '';
 begin
-  if v_card_id is not null then
-    select * into v_card
-    from public.kartu_visitor
-    where id = v_card_id
-    for update;
+  if array_length(v_ids, 1) is null and nullif(trim(coalesce(p_visitor_card_id, '')), '') is not null then
+    v_ids := array[trim(p_visitor_card_id)];
+  end if;
 
-    if not found then
-      raise exception 'Kartu VISITOR tidak ditemukan';
-    end if;
-
-    if v_card.status <> 'tersedia' then
-      raise exception 'Kartu VISITOR % sedang tidak tersedia (status: %)', v_card.card_number, v_card.status;
-    end if;
-    v_card_number := v_card.card_number;
-  elsif p_visit_category = 'reguler' then
+  if array_length(v_ids, 1) is null and p_visit_category = 'reguler' then
     raise exception 'Kartu VISITOR wajib dipilih untuk kunjungan reguler';
+  end if;
+
+  if array_length(v_ids, 1) is not null then
+    foreach v_cid in array v_ids loop
+      select * into v_card
+      from public.kartu_visitor
+      where id = v_cid
+      for update;
+
+      if not found then
+        raise exception 'Kartu VISITOR % tidak ditemukan', v_cid;
+      end if;
+
+      if v_card.status <> 'tersedia' then
+        raise exception 'Kartu VISITOR % sedang tidak tersedia (status: %)', v_card.card_number, v_card.status;
+      end if;
+
+      v_nums := array_append(v_nums, v_card.card_number);
+    end loop;
+    v_primary_id := v_ids[1];
+    v_primary_num := v_nums[1];
   end if;
 
   insert into public.kunjungan (
     visit_category, person_count, official_letter_number,
     visitor_name, company_name, phone_number, visit_purpose, host_target,
     guaranteed_id_type, guaranteed_id_type_other, ktp_guaranteed,
-    visitor_card_id, visitor_card_number,
+    visitor_card_id, visitor_card_number, visitor_card_ids, visitor_card_numbers,
     status, check_in_officer_id, check_in_officer_name,
     vehicle_plate, notes, ktp_photo_path, vehicle_photo_path
   ) values (
@@ -163,18 +180,18 @@ begin
     p_visitor_name, p_company_name, coalesce(p_phone_number, ''), p_visit_purpose,
     coalesce(p_host_target, ''), coalesce(p_guaranteed_id_type, 'ktp'),
     coalesce(p_guaranteed_id_type_other, ''), coalesce(p_ktp_guaranteed, false),
-    v_card_id, v_card_number,
+    v_primary_id, v_primary_num, v_ids, v_nums,
     'dipinjam', p_check_in_officer_id, p_check_in_officer_name,
     coalesce(p_vehicle_plate, ''), coalesce(p_notes, ''),
     p_ktp_photo_path, p_vehicle_photo_path
   ) returning * into v_visit;
 
-  if v_card_id is not null then
+  if array_length(v_ids, 1) is not null then
     update public.kartu_visitor
     set status = 'dipinjam',
         active_visit_id = v_visit.id,
         updated_at = now()
-    where id = v_card_id;
+    where id = any(v_ids);
   end if;
 
   return v_visit;
@@ -217,7 +234,13 @@ begin
   where id = p_visit_id
   returning * into v_visit;
 
-  if v_visit.visitor_card_id is not null then
+  if array_length(v_visit.visitor_card_ids, 1) is not null then
+    update public.kartu_visitor
+    set status = 'tersedia',
+        active_visit_id = null,
+        updated_at = now()
+    where id = any(v_visit.visitor_card_ids);
+  elsif v_visit.visitor_card_id is not null then
     update public.kartu_visitor
     set status = 'tersedia',
         active_visit_id = null,

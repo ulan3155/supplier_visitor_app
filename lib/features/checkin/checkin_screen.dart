@@ -80,6 +80,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
   IdentityType _guaranteedIdType = IdentityType.ktp;
   bool _ktpGuaranteed = false;
   String? _selectedCardId;
+  bool _useInstansiCards = false;
+  final List<String> _selectedInstansiCardIds = [];
   VisitorProfile? _linkedVisitor;
   List<VisitorProfile> _quickVisitors = const [];
   bool _submitting = false;
@@ -130,6 +132,67 @@ class _CheckInScreenState extends State<CheckInScreen> {
     return null;
   }
 
+  int get _parsedPersonCount {
+    final v = int.tryParse(_personCountCtrl.text.trim()) ?? 1;
+    return v.clamp(1, 500);
+  }
+
+  List<VisitorCard> get _selectedInstansiCards {
+    final availableMap = {for (final c in _availableCards) c.id: c};
+    return _selectedInstansiCardIds
+        .map((id) => availableMap[id])
+        .whereType<VisitorCard>()
+        .toList();
+  }
+
+  void _setPersonCount(int count) {
+    final clamped = count.clamp(1, 500);
+    setState(() {
+      _personCountCtrl.text = '$clamped';
+      if (_selectedInstansiCardIds.length > clamped) {
+        _selectedInstansiCardIds.removeRange(
+          clamped,
+          _selectedInstansiCardIds.length,
+        );
+      }
+    });
+  }
+
+  void _toggleInstansiCard(VisitorCard card) {
+    setState(() {
+      _validation = null;
+      if (_selectedInstansiCardIds.contains(card.id)) {
+        _selectedInstansiCardIds.remove(card.id);
+      } else {
+        if (_selectedInstansiCardIds.length >= 50) return;
+        _selectedInstansiCardIds.add(card.id);
+        if (_selectedInstansiCardIds.length > _parsedPersonCount) {
+          _personCountCtrl.text = '${_selectedInstansiCardIds.length}';
+        }
+      }
+    });
+  }
+
+  void _autoPickInstansiCards() {
+    final target = _parsedPersonCount.clamp(1, 50);
+    final picked = _availableCards.take(target).map((c) => c.id).toList();
+    setState(() {
+      _validation = null;
+      _selectedInstansiCardIds
+        ..clear()
+        ..addAll(picked);
+    });
+    if (picked.length < target && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Hanya ${picked.length} kartu yang tersedia saat ini dari $target personel',
+          ),
+        ),
+      );
+    }
+  }
+
   void _switchCategory(VisitCategory next) {
     if (_category == next) return;
     setState(() {
@@ -138,7 +201,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
       if (next == VisitCategory.darurat) {
         _ktpGuaranteed = false;
         _selectedCardId = null;
+        _useInstansiCards = false;
+        _selectedInstansiCardIds.clear();
         _linkedVisitor = null;
+      } else if (next == VisitCategory.reguler) {
+        _useInstansiCards = false;
+        _selectedInstansiCardIds.clear();
+      } else if (next == VisitCategory.instansi) {
+        _selectedCardId = null;
       }
     });
   }
@@ -169,7 +239,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
       return;
     }
     setState(() {
-      _selectedCardId = match.id;
+      if (_category == VisitCategory.instansi) {
+        _useInstansiCards = true;
+        if (!_selectedInstansiCardIds.contains(match.id)) {
+          _selectedInstansiCardIds.add(match.id);
+          if (_selectedInstansiCardIds.length > _parsedPersonCount) {
+            _personCountCtrl.text = '${_selectedInstansiCardIds.length}';
+          }
+        }
+      } else {
+        _selectedCardId = match.id;
+      }
       _validation = null;
     });
   }
@@ -195,8 +275,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
   }
 
   Future<void> _submit() async {
-    final card = _isDarurat ? null : _selectedCard;
-    final parsedCount = int.tryParse(_personCountCtrl.text.trim()) ?? 1;
+    final parsedCount = _parsedPersonCount;
+    final List<VisitorCard> chosenCards;
+    if (_isRegular) {
+      chosenCards = _selectedCard != null ? [_selectedCard!] : const [];
+    } else if (_category == VisitCategory.instansi && _useInstansiCards) {
+      chosenCards = _selectedInstansiCards;
+    } else {
+      chosenCards = const [];
+    }
+    final chosenIds = chosenCards.map((c) => c.id).toList();
+    final chosenNums = chosenCards.map((c) => c.cardNumber).toList();
 
     final preDraft = VisitDraft(
       visitCategory: _category,
@@ -210,8 +299,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
       guaranteedIdType: _guaranteedIdType,
       guaranteedIdTypeOther: _idTypeOtherCtrl.text,
       ktpGuaranteed: _isDarurat ? false : _ktpGuaranteed,
-      visitorCardId: card?.id ?? '',
-      visitorCardNumber: card?.cardNumber ?? '',
+      visitorCardId: chosenIds.isEmpty ? '' : chosenIds.first,
+      visitorCardNumber: chosenNums.isEmpty ? '' : chosenNums.first,
+      visitorCardIds: chosenIds,
+      visitorCardNumbers: chosenNums,
+      requireVisitorCard:
+          _category == VisitCategory.instansi && _useInstansiCards,
       vehiclePlate: _vehiclePlateCtrl.text,
       notes: _notesCtrl.text,
     );
@@ -264,8 +357,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
         guaranteedIdType: _guaranteedIdType,
         guaranteedIdTypeOther: _idTypeOtherCtrl.text,
         ktpGuaranteed: _isDarurat ? false : _ktpGuaranteed,
-        visitorCardId: card?.id ?? '',
-        visitorCardNumber: card?.cardNumber ?? '',
+        visitorCardId: chosenIds.isEmpty ? '' : chosenIds.first,
+        visitorCardNumber: chosenNums.isEmpty ? '' : chosenNums.first,
+        visitorCardIds: chosenIds,
+        visitorCardNumbers: chosenNums,
+        requireVisitorCard:
+            _category == VisitCategory.instansi && _useInstansiCards,
         vehiclePlate: _vehiclePlateCtrl.text,
         notes: _notesCtrl.text,
         ktpPhotoPath: ktpPath,
@@ -291,7 +388,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
       if (!mounted) return;
       _resetForm();
       final msg = savedVisit.hasVisitorCard
-          ? 'Data tersimpan · Kartu ${savedVisit.visitorCardNumber} status Dipinjam'
+          ? 'Data tersimpan · Kartu ${savedVisit.allCardsSummary} status Dipinjam'
           : 'Log ${savedVisit.visitCategory.label} tersimpan (${savedVisit.displayCardTag})';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       widget.onSaved();
@@ -325,6 +422,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
       _guaranteedIdType = IdentityType.ktp;
       _ktpGuaranteed = false;
       _selectedCardId = null;
+      _useInstansiCards = false;
+      _selectedInstansiCardIds.clear();
       _linkedVisitor = null;
       _pendingPhotos.clear();
       _validation = null;
@@ -699,6 +798,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                           controller: _personCountCtrl,
                           keyboardType: TextInputType.number,
                           textInputAction: TextInputAction.next,
+                          onChanged: (_) => setState(() {}),
                           style:
                               AppTheme.mono(color: p.textPrimary, fontSize: 13),
                           decoration: InputDecoration(
@@ -875,32 +975,23 @@ class _CheckInScreenState extends State<CheckInScreen> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: DropdownButtonFormField<String?>(
-                              initialValue: _selectedCard?.id,
-                              decoration: InputDecoration(
-                                labelText: _isRegular
-                                    ? 'Pilih nomor kartu VISITOR *'
-                                    : 'Nomor kartu VISITOR (opsional)',
-                                errorText: errors['visitorCard'],
-                              ),
-                              hint: Text(
-                                _availableCards.isEmpty
-                                    ? 'Tidak ada kartu tersedia'
-                                    : (_isRegular
-                                        ? 'Pilih dari ${_availableCards.length} kartu tersedia'
-                                        : 'Tanpa kartu VISITOR'),
-                              ),
-                              items: [
-                                if (!_isRegular)
-                                  const DropdownMenuItem<String?>(
-                                    value: null,
-                                    child: Text('Tanpa kartu VISITOR'),
-                                  ),
-                                ..._availableCards.map((c) {
+                      if (_isRegular)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String?>(
+                                initialValue: _selectedCard?.id,
+                                decoration: InputDecoration(
+                                  labelText: 'Pilih nomor kartu VISITOR *',
+                                  errorText: errors['visitorCard'],
+                                ),
+                                hint: Text(
+                                  _availableCards.isEmpty
+                                      ? 'Tidak ada kartu tersedia'
+                                      : 'Pilih dari ${_availableCards.length} kartu tersedia',
+                                ),
+                                items: _availableCards.map((c) {
                                   return DropdownMenuItem<String?>(
                                     value: c.id,
                                     child: Row(
@@ -917,25 +1008,178 @@ class _CheckInScreenState extends State<CheckInScreen> {
                                       ],
                                     ),
                                   );
-                                }),
-                              ],
-                              onChanged: _availableCards.isEmpty && _isRegular
-                                  ? null
-                                  : (val) =>
-                                      setState(() => _selectedCardId = val),
+                                }).toList(),
+                                onChanged: _availableCards.isEmpty
+                                    ? null
+                                    : (val) =>
+                                        setState(() => _selectedCardId = val),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            OutlinedButton.icon(
+                              onPressed: _scanCardQr,
+                              icon: const Icon(LucideIcons.qrCode, size: 16),
+                              label: const Text('Scan QR'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                              ),
+                            ),
+                          ],
+                        )
+                      else ...[
+                        // Instansi toggle: switch ON to assign 1..N cards for the group
+                        Container(
+                          decoration: BoxDecoration(
+                            color: p.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: errors.containsKey('visitorCard')
+                                  ? p.danger
+                                  : p.border,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          OutlinedButton.icon(
-                            onPressed: _scanCardQr,
-                            icon: const Icon(LucideIcons.qrCode, size: 16),
-                            label: const Text('Scan QR'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 48),
+                          child: SwitchListTile(
+                            value: _useInstansiCards,
+                            onChanged: (val) {
+                              setState(() {
+                                _useInstansiCards = val;
+                                _validation = null;
+                                if (!val) {
+                                  _selectedInstansiCardIds.clear();
+                                } else if (_selectedInstansiCardIds.isEmpty &&
+                                    _availableCards.isNotEmpty) {
+                                  final target = _parsedPersonCount.clamp(1, 50);
+                                  _selectedInstansiCardIds.addAll(
+                                    _availableCards
+                                        .take(target)
+                                        .map((c) => c.id),
+                                  );
+                                }
+                              });
+                            },
+                            title: Text(
+                              'Pinjamkan kartu VISITOR',
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            subtitle: Text(
+                              _useInstansiCards
+                                  ? 'Pilih kartu sesuai jumlah orang/personel (${_selectedInstansiCards.length} dari $_parsedPersonCount orang dipilih)'
+                                  : 'Nonaktif — kunjungan dicatat tanpa kartu VISITOR',
+                              style: textTheme.bodySmall,
                             ),
                           ),
+                        ),
+                        if (_useInstansiCards) ...[
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: p.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: p.border),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Personel:',
+                                      style: textTheme.labelMedium,
+                                    ),
+                                    IconButton(
+                                      onPressed: _parsedPersonCount > 1
+                                          ? () => _setPersonCount(
+                                              _parsedPersonCount - 1)
+                                          : null,
+                                      icon: const Icon(LucideIcons.minus, size: 14),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    Text(
+                                      '$_parsedPersonCount',
+                                      style: AppTheme.mono(
+                                        color: p.textPrimary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed: _parsedPersonCount < 50
+                                          ? () => _setPersonCount(
+                                              _parsedPersonCount + 1)
+                                          : null,
+                                      icon: const Icon(LucideIcons.plus, size: 14),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _availableCards.isEmpty
+                                    ? null
+                                    : _autoPickInstansiCards,
+                                icon: const Icon(LucideIcons.layers, size: 15),
+                                label: Text(
+                                  'Pilih otomatis $_parsedPersonCount kartu',
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _scanCardQr,
+                                icon: const Icon(LucideIcons.qrCode, size: 15),
+                                label: const Text('Scan QR'),
+                              ),
+                            ],
+                          ),
+                          if (errors['visitorCard'] != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              errors['visitorCard']!,
+                              style:
+                                  textTheme.bodySmall?.copyWith(color: p.danger),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          if (_availableCards.isEmpty)
+                            Text(
+                              'Tidak ada kartu VISITOR yang tersedia saat ini.',
+                              style: textTheme.bodySmall
+                                  ?.copyWith(color: p.textMuted),
+                            )
+                          else
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: _availableCards.map((card) {
+                                final isPicked =
+                                    _selectedInstansiCardIds.contains(card.id);
+                                return FilterChip(
+                                  selected: isPicked,
+                                  label: Text(
+                                    card.cardNumber,
+                                    style: AppTheme.mono(
+                                      color: isPicked
+                                          ? p.accentInk
+                                          : p.textPrimary,
+                                      fontSize: 12,
+                                      fontWeight: isPicked
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                  onSelected: (_) => _toggleInstansiCard(card),
+                                );
+                              }).toList(),
+                            ),
                         ],
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -1086,8 +1330,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
                     label: Text(
                       _isDarurat
                           ? 'Catat Log Aparat / Darurat'
-                          : (_selectedCard != null
-                              ? 'Simpan & Pinjamkan Kartu'
+                          : (_isRegular ||
+                                  (_useInstansiCards &&
+                                      _selectedInstansiCards.isNotEmpty)
+                              ? (_selectedInstansiCards.length > 1
+                                  ? 'Simpan & Pinjamkan ${_selectedInstansiCards.length} Kartu'
+                                  : 'Simpan & Pinjamkan Kartu')
                               : 'Simpan Log Kunjungan'),
                     ),
                   ),

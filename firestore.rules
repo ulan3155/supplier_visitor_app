@@ -40,6 +40,8 @@ rules_version = '2';
 //   - guaranteedIdTypeOther: string (required key, 0..60 chars)
 //   - visitorCardId: string (required key; 1..60 chars for 'reguler'; '' or paired 1..60 chars for 'instansi' | 'darurat')
 //   - visitorCardNumber: string (required key; 2..30 chars for 'reguler'; '' or paired 2..30 chars for 'instansi' | 'darurat')
+//   - visitorCardIds: list (required key, max 50 items; size == visitorCardNumbers.size(); >= 1 for 'reguler', 0 or >= 1 for 'instansi' | 'darurat')
+//   - visitorCardNumbers: list (required key, max 50 items; size == visitorCardIds.size())
 //   - checkInAt: timestamp (required, immutable)
 //   - checkOutAt: timestamp | null (required key; null when 'dipinjam', timestamp when 'selesai')
 //   - status: string (required, enum: 'dipinjam' | 'selesai')
@@ -235,6 +237,8 @@ service cloud.firestore {
         'guaranteedIdTypeOther',
         'visitorCardId',
         'visitorCardNumber',
+        'visitorCardIds',
+        'visitorCardNumbers',
         'checkInAt',
         'checkOutAt',
         'status',
@@ -263,19 +267,32 @@ service cloud.firestore {
         isValidString(data.hostTarget, 0, 120) &&
         isValidIdType(data.guaranteedIdType) &&
         isValidString(data.guaranteedIdTypeOther, 0, 60) &&
+        data.visitorCardIds is list &&
+        data.visitorCardIds.size() <= 50 &&
+        data.visitorCardNumbers is list &&
+        data.visitorCardNumbers.size() <= 50 &&
+        data.visitorCardIds.size() == data.visitorCardNumbers.size() &&
         (
           (data.visitCategory == 'reguler' &&
             isValidString(data.phoneNumber, 6, 30) &&
             data.ktpGuaranteed == true &&
             isValidString(data.visitorCardId, 1, 60) &&
-            isValidString(data.visitorCardNumber, 2, 30)) ||
+            isValidString(data.visitorCardNumber, 2, 30) &&
+            data.visitorCardIds.size() >= 1 &&
+            data.visitorCardIds[0] == data.visitorCardId &&
+            data.visitorCardNumbers[0] == data.visitorCardNumber) ||
           (data.visitCategory in ['instansi', 'darurat'] &&
             isValidString(data.phoneNumber, 0, 30) &&
             data.ktpGuaranteed is bool &&
             (
-              (data.visitorCardId == '' && data.visitorCardNumber == '') ||
+              (data.visitorCardId == '' &&
+                data.visitorCardNumber == '' &&
+                data.visitorCardIds.size() == 0) ||
               (isValidString(data.visitorCardId, 1, 60) &&
-                isValidString(data.visitorCardNumber, 2, 30))
+                isValidString(data.visitorCardNumber, 2, 30) &&
+                data.visitorCardIds.size() >= 1 &&
+                data.visitorCardIds[0] == data.visitorCardId &&
+                data.visitorCardNumbers[0] == data.visitorCardNumber)
             ))
         ) &&
         data.checkInAt is timestamp &&

@@ -59,6 +59,8 @@ class Visit {
     required this.ktpReturned,
     required this.cardReturned,
     required this.updatedAt,
+    this.visitorCardIds = const <String>[],
+    this.visitorCardNumbers = const <String>[],
     this.visitCategory = VisitCategory.reguler,
     this.personCount = 1,
     this.officialLetterNumber = '',
@@ -88,6 +90,8 @@ class Visit {
   final bool ktpGuaranteed;
   final String visitorCardId;
   final String visitorCardNumber;
+  final List<String> visitorCardIds;
+  final List<String> visitorCardNumbers;
   final DateTime checkInAt;
   final DateTime? checkOutAt;
   final VisitStatus status;
@@ -106,17 +110,38 @@ class Visit {
   String get guaranteedIdLabel =>
       guaranteedIdType.displayLabel(guaranteedIdTypeOther);
 
-  bool get hasVisitorCard =>
-      visitorCardId.trim().isNotEmpty && visitorCardNumber.trim().isNotEmpty;
+  List<String> get allCardIds {
+    if (visitorCardIds.isNotEmpty) return visitorCardIds;
+    if (visitorCardId.trim().isNotEmpty) return [visitorCardId.trim()];
+    return const <String>[];
+  }
 
-  /// Tag shown in the signature monospace badge across cards, tables, and PDF.
+  List<String> get allCardNumbers {
+    if (visitorCardNumbers.isNotEmpty) return visitorCardNumbers;
+    if (visitorCardNumber.trim().isNotEmpty) return [visitorCardNumber.trim()];
+    return const <String>[];
+  }
+
+  bool get hasVisitorCard => allCardIds.isNotEmpty;
+
+  /// Compact tag shown in the signature monospace badge across cards & tables.
   String get displayCardTag {
-    if (hasVisitorCard) return visitorCardNumber;
-    return switch (visitCategory) {
-      VisitCategory.darurat => 'DARURAT',
-      VisitCategory.instansi => 'INSTANSI',
-      VisitCategory.reguler => 'TANPA KARTU',
-    };
+    final numbers = allCardNumbers;
+    if (numbers.isEmpty) {
+      return switch (visitCategory) {
+        VisitCategory.darurat => 'DARURAT',
+        VisitCategory.instansi => 'INSTANSI',
+        VisitCategory.reguler => 'TANPA KARTU',
+      };
+    }
+    if (numbers.length == 1) return numbers.first;
+    return '${numbers.first} +${numbers.length - 1}';
+  }
+
+  String get allCardsSummary {
+    final numbers = allCardNumbers;
+    if (numbers.isEmpty) return 'Tanpa kartu';
+    return numbers.join(', ');
   }
 
   String get activeStatusLabel {
@@ -126,7 +151,9 @@ class Visit {
           ? 'Di Lokasi (Darurat)'
           : 'Di Lokasi';
     }
-    return 'Dipinjam';
+    return allCardNumbers.length > 1
+        ? '${allCardNumbers.length} Kartu Dipinjam'
+        : 'Dipinjam';
   }
 
   bool get isActive => status == VisitStatus.dipinjam;
@@ -152,6 +179,18 @@ class Visit {
 
   factory Visit.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const <String, dynamic>{};
+    final primaryId = (data['visitorCardId'] as String?) ?? '';
+    final primaryNum = (data['visitorCardNumber'] as String?) ?? '';
+    final rawIds = data['visitorCardIds'];
+    final rawNums = data['visitorCardNumbers'];
+
+    final cardIds = rawIds is List
+        ? rawIds.whereType<String>().where((e) => e.isNotEmpty).toList()
+        : (primaryId.isNotEmpty ? [primaryId] : const <String>[]);
+    final cardNums = rawNums is List
+        ? rawNums.whereType<String>().where((e) => e.isNotEmpty).toList()
+        : (primaryNum.isNotEmpty ? [primaryNum] : const <String>[]);
+
     return Visit(
       id: doc.id,
       visitCategory:
@@ -167,8 +206,10 @@ class Visit {
           IdentityType.fromString(data['guaranteedIdType'] as String?),
       guaranteedIdTypeOther: (data['guaranteedIdTypeOther'] as String?) ?? '',
       ktpGuaranteed: (data['ktpGuaranteed'] as bool?) ?? false,
-      visitorCardId: (data['visitorCardId'] as String?) ?? '',
-      visitorCardNumber: (data['visitorCardNumber'] as String?) ?? '',
+      visitorCardId: primaryId,
+      visitorCardNumber: primaryNum,
+      visitorCardIds: cardIds,
+      visitorCardNumbers: cardNums,
       checkInAt: _parseDate(data['checkInAt']) ?? DateTime.now(),
       checkOutAt: _parseDate(data['checkOutAt']),
       status: VisitStatus.fromString(data['status'] as String?),
@@ -187,6 +228,18 @@ class Visit {
   }
 
   factory Visit.fromSupabase(Map<String, dynamic> row) {
+    final primaryId = (row['visitor_card_id'] as String?) ?? '';
+    final primaryNum = (row['visitor_card_number'] as String?) ?? '';
+    final rawIds = row['visitor_card_ids'];
+    final rawNums = row['visitor_card_numbers'];
+
+    final cardIds = rawIds is List
+        ? rawIds.whereType<String>().where((e) => e.isNotEmpty).toList()
+        : (primaryId.isNotEmpty ? [primaryId] : const <String>[]);
+    final cardNums = rawNums is List
+        ? rawNums.whereType<String>().where((e) => e.isNotEmpty).toList()
+        : (primaryNum.isNotEmpty ? [primaryNum] : const <String>[]);
+
     return Visit(
       id: row['id'].toString(),
       visitCategory:
@@ -204,8 +257,10 @@ class Visit {
       guaranteedIdTypeOther:
           (row['guaranteed_id_type_other'] as String?) ?? '',
       ktpGuaranteed: (row['ktp_guaranteed'] as bool?) ?? false,
-      visitorCardId: (row['visitor_card_id'] as String?) ?? '',
-      visitorCardNumber: (row['visitor_card_number'] as String?) ?? '',
+      visitorCardId: primaryId,
+      visitorCardNumber: primaryNum,
+      visitorCardIds: cardIds,
+      visitorCardNumbers: cardNums,
       checkInAt: _parseDate(row['check_in_at']) ?? DateTime.now(),
       checkOutAt: _parseDate(row['check_out_at']),
       status: VisitStatus.fromString(row['status'] as String?),
@@ -224,6 +279,8 @@ class Visit {
   }
 
   Map<String, dynamic> toFirestore() {
+    final ids = allCardIds;
+    final nums = allCardNumbers;
     return {
       'visitCategory': visitCategory.value,
       'personCount': personCount,
@@ -236,8 +293,10 @@ class Visit {
       'guaranteedIdType': guaranteedIdType.value,
       'guaranteedIdTypeOther': guaranteedIdTypeOther,
       'ktpGuaranteed': ktpGuaranteed,
-      'visitorCardId': visitorCardId,
-      'visitorCardNumber': visitorCardNumber,
+      'visitorCardId': ids.isEmpty ? '' : ids.first,
+      'visitorCardNumber': nums.isEmpty ? '' : nums.first,
+      'visitorCardIds': ids,
+      'visitorCardNumbers': nums,
       'checkInAt': Timestamp.fromDate(checkInAt),
       'checkOutAt': checkOutAt != null ? Timestamp.fromDate(checkOutAt!) : null,
       'status': status.value,
@@ -274,6 +333,9 @@ class VisitDraft {
     required this.ktpGuaranteed,
     required this.visitorCardId,
     required this.visitorCardNumber,
+    this.visitorCardIds = const <String>[],
+    this.visitorCardNumbers = const <String>[],
+    this.requireVisitorCard = false,
     this.visitCategory = VisitCategory.reguler,
     this.personCount = 1,
     this.officialLetterNumber = '',
@@ -299,10 +361,27 @@ class VisitDraft {
   final bool ktpGuaranteed;
   final String visitorCardId;
   final String visitorCardNumber;
+  final List<String> visitorCardIds;
+  final List<String> visitorCardNumbers;
+
+  /// True when the Instansi visitor-card toggle is switched ON.
+  final bool requireVisitorCard;
   final String vehiclePlate;
   final String notes;
   final String? ktpPhotoPath;
   final String? vehiclePhotoPath;
+
+  List<String> get effectiveCardIds {
+    if (visitorCardIds.isNotEmpty) return visitorCardIds;
+    if (visitorCardId.trim().isNotEmpty) return [visitorCardId.trim()];
+    return const <String>[];
+  }
+
+  List<String> get effectiveCardNumbers {
+    if (visitorCardNumbers.isNotEmpty) return visitorCardNumbers;
+    if (visitorCardNumber.trim().isNotEmpty) return [visitorCardNumber.trim()];
+    return const <String>[];
+  }
 }
 
 class VisitValidationResult {
@@ -319,14 +398,15 @@ class VisitValidationResult {
 
 /// Validates Check-in drafts with category-aware rules:
 /// - `reguler`: strict ASI check (nama, instansi, HP, keperluan, jaminan ID, kartu VISITOR).
-/// - `instansi` / `darurat`: rapid security log (instansi/kesatuan + keperluan wajib;
-///   jaminan ID, kartu VISITOR, dan no. HP bersifat opsional).
+/// - `instansi`: optional VISITOR card toggle; when ON, allows selecting 1..personCount cards.
+/// - `darurat`: rapid security log without card or ID collateral.
 class VisitValidator {
   const VisitValidator._();
 
   static VisitValidationResult validateDraft(VisitDraft draft) {
     final errors = <String, String>{};
     final isRegular = draft.visitCategory == VisitCategory.reguler;
+    final selectedIds = draft.effectiveCardIds;
 
     if (isRegular && draft.visitorName.trim().isEmpty) {
       errors['visitorName'] = 'Nama pengunjung wajib diisi';
@@ -373,11 +453,17 @@ class VisitValidator {
         errors['ktpGuaranteed'] =
             'Jaminan $label pengunjung harus diterima terlebih dahulu';
       }
-      if (draft.visitorCardId.trim().isEmpty ||
-          draft.visitorCardNumber.trim().isEmpty) {
+      if (selectedIds.isEmpty) {
         errors['visitorCard'] =
             'Pilih atau scan nomor kartu VISITOR yang tersedia';
       }
+    } else if (draft.requireVisitorCard && selectedIds.isEmpty) {
+      errors['visitorCard'] =
+          'Pilih minimal 1 kartu VISITOR atau matikan toggle kartu';
+    }
+
+    if (selectedIds.length > 50) {
+      errors['visitorCard'] = 'Maksimal 50 kartu VISITOR dalam satu kunjungan';
     }
 
     if (errors.isNotEmpty) {

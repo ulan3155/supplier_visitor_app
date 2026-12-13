@@ -121,6 +121,67 @@ void main() {
       expect(invalidRes.isValid, isFalse);
       expect(invalidRes.fieldErrors.keys, containsAll(['companyName', 'visitPurpose']));
     });
+
+    test('validates Instansi VISITOR card toggle and multi-card assignment', () {
+      const toggleOnNoCard = VisitDraft(
+        visitCategory: VisitCategory.instansi,
+        personCount: 3,
+        visitorName: 'Tim Kelurahan',
+        companyName: 'Kelurahan Sukamaju',
+        phoneNumber: '',
+        visitPurpose: 'Koordinasi',
+        ktpGuaranteed: false,
+        visitorCardId: '',
+        visitorCardNumber: '',
+        requireVisitorCard: true,
+      );
+      expect(
+        VisitValidator.validateDraft(toggleOnNoCard)
+            .fieldErrors
+            .containsKey('visitorCard'),
+        isTrue,
+      );
+
+      const toggleOnMultiCards = VisitDraft(
+        visitCategory: VisitCategory.instansi,
+        personCount: 3,
+        visitorName: 'Tim Kelurahan',
+        companyName: 'Kelurahan Sukamaju',
+        phoneNumber: '',
+        visitPurpose: 'Koordinasi',
+        ktpGuaranteed: false,
+        visitorCardId: 'VIS-01',
+        visitorCardNumber: 'VIS-01',
+        visitorCardIds: ['VIS-01', 'VIS-02', 'VIS-03'],
+        visitorCardNumbers: ['VIS-01', 'VIS-02', 'VIS-03'],
+        requireVisitorCard: true,
+      );
+      expect(VisitValidator.validateDraft(toggleOnMultiCards).isValid, isTrue);
+
+      final visit = Visit(
+        id: 'v1',
+        visitCategory: VisitCategory.instansi,
+        personCount: 3,
+        visitorName: 'Tim Kelurahan',
+        companyName: 'Kelurahan Sukamaju',
+        phoneNumber: '',
+        visitPurpose: 'Koordinasi',
+        ktpGuaranteed: false,
+        visitorCardId: 'VIS-01',
+        visitorCardNumber: 'VIS-01',
+        visitorCardIds: const ['VIS-01', 'VIS-02', 'VIS-03'],
+        visitorCardNumbers: const ['VIS-01', 'VIS-02', 'VIS-03'],
+        checkInAt: DateTime(2026, 12, 13, 9, 0),
+        status: VisitStatus.dipinjam,
+        checkInOfficerId: 'u1',
+        checkInOfficerName: 'Satpam',
+        ktpReturned: false,
+        cardReturned: false,
+        updatedAt: DateTime(2026, 12, 13, 9, 0),
+      );
+      expect(visit.displayCardTag, 'VIS-01 +2');
+      expect(visit.allCardsSummary, 'VIS-01, VIS-02, VIS-03');
+    });
   });
 
   group('Overstay detection', () {
