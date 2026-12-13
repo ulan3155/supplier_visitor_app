@@ -227,7 +227,11 @@ class AppTheme {
     final uiFontFamily = _resolveUiFont();
     final baseTextTheme =
         (isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme)
-            .apply(fontFamily: uiFontFamily);
+            .apply(
+              fontFamily: uiFontFamily,
+              bodyColor: p.textPrimary,
+              displayColor: p.textPrimary,
+            );
 
     final textTheme = baseTextTheme.copyWith(
       headlineMedium: baseTextTheme.headlineMedium?.copyWith(
@@ -315,17 +319,103 @@ class AppTheme {
       outlineVariant: p.borderStrong,
     );
 
+    final buttonTextStyle = TextStyle(
+      fontFamily: uiFontFamily,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      height: 1.2,
+    );
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
+      canvasColor: p.surface,
       scaffoldBackgroundColor: p.canvas,
       textTheme: textTheme,
+      iconTheme: IconThemeData(color: p.textSecondary, size: 18),
       extensions: [p],
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: p.accent,
+        selectionColor: p.accentTint,
+        selectionHandleColor: p.accent,
+      ),
       dividerTheme: DividerThemeData(
         color: p.border,
         thickness: 1,
         space: 1,
+      ),
+      listTileTheme: ListTileThemeData(
+        textColor: p.textPrimary,
+        iconColor: p.textSecondary,
+        titleTextStyle: textTheme.bodyMedium?.copyWith(color: p.textPrimary),
+        subtitleTextStyle: textTheme.bodySmall?.copyWith(
+          color: p.textSecondary,
+        ),
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(p.surfaceSubtle),
+        headingTextStyle: textTheme.labelMedium?.copyWith(
+          color: p.textSecondary,
+          fontWeight: FontWeight.w600,
+        ),
+        dataTextStyle: textTheme.bodyMedium?.copyWith(color: p.textPrimary),
+        dividerThickness: 1,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: p.surface,
+        surfaceTintColor: Colors.transparent,
+        textStyle: textTheme.bodyMedium?.copyWith(color: p.textPrimary),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusControl),
+          side: BorderSide(color: p.borderStrong),
+        ),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        textStyle: textTheme.bodyMedium?.copyWith(color: p.textPrimary),
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(p.surface),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        ),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return p.accent;
+          return Colors.transparent;
+        }),
+        checkColor: WidgetStatePropertyAll(p.accentOn),
+        side: BorderSide(color: p.borderStrong, width: 1.5),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return p.accentOn;
+          return p.textMuted;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return p.accent;
+          return p.surfaceActive;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return p.accent;
+          return p.borderStrong;
+        }),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: p.surface,
+        surfaceTintColor: Colors.transparent,
+        headerForegroundColor: p.textPrimary,
+        dayForegroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return p.accentOn;
+          if (states.contains(WidgetState.disabled)) return p.textMuted;
+          return p.textPrimary;
+        }),
+        dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return p.accent;
+          return null;
+        }),
+        todayForegroundColor: WidgetStatePropertyAll(p.accentInk),
+        todayBorder: BorderSide(color: p.accent),
+        rangeSelectionBackgroundColor: p.accentTint,
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: p.surface,
@@ -376,6 +466,9 @@ class AppTheme {
         ),
         hintStyle: textTheme.bodyMedium?.copyWith(color: p.textMuted),
         labelStyle: textTheme.bodyMedium?.copyWith(color: p.textSecondary),
+        floatingLabelStyle: textTheme.bodySmall?.copyWith(color: p.accentInk),
+        prefixIconColor: p.textMuted,
+        suffixIconColor: p.textMuted,
         errorStyle: textTheme.bodySmall?.copyWith(color: p.danger),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusControl),
@@ -400,38 +493,42 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: isDark ? p.textPrimary : p.accent,
-          foregroundColor: isDark ? p.canvas : p.accentOn,
+          backgroundColor: p.accent,
+          foregroundColor: p.accentOn,
+          disabledBackgroundColor: p.surfaceActive,
+          disabledForegroundColor: p.textMuted,
           elevation: 0,
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusControl),
           ),
-          textStyle: textTheme.labelLarge,
+          textStyle: buttonTextStyle,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.textPrimary,
+          disabledForegroundColor: p.textMuted,
           side: BorderSide(color: p.borderStrong),
           minimumSize: const Size(0, 44),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusControl),
           ),
-          textStyle: textTheme.labelLarge,
+          textStyle: buttonTextStyle,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: p.textSecondary,
+          disabledForegroundColor: p.textMuted,
           minimumSize: const Size(0, 40),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radiusControl),
           ),
-          textStyle: textTheme.labelLarge,
+          textStyle: buttonTextStyle,
         ),
       ),
       chipTheme: ChipThemeData(
@@ -442,7 +539,7 @@ class AppTheme {
         labelStyle: WidgetStateTextStyle.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return textTheme.labelMedium!.copyWith(
-            color: selected ? p.accentInk : p.textSecondary,
+            color: selected ? p.accentInk : p.textPrimary,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           );
         }),

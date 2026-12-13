@@ -315,9 +315,15 @@ class _ReportScreenState extends State<ReportScreen> {
                         ),
                       )
                     else
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: DataTable(
+                      LayoutBuilder(
+                        builder: (context, tableConstraints) =>
+                            SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: tableConstraints.maxWidth,
+                            ),
+                            child: DataTable(
                           headingRowColor:
                               WidgetStatePropertyAll(p.surfaceSubtle),
                           columnSpacing: 18,
@@ -402,6 +408,8 @@ class _ReportScreenState extends State<ReportScreen> {
                               ],
                             );
                           }),
+                        ),
+                          ),
                         ),
                       ),
                   ],

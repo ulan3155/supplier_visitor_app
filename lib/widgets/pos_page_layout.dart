@@ -31,17 +31,20 @@ class PosPageLayout extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1400),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PosPageHeader(
-                title: title,
-                subtitle: subtitle,
-                actions: actions,
-              ),
-              const SizedBox(height: 20),
-              ...children,
-            ],
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PosPageHeader(
+                  title: title,
+                  subtitle: subtitle,
+                  actions: actions,
+                ),
+                const SizedBox(height: 20),
+                ...children,
+              ],
+            ),
           ),
         ),
       ),

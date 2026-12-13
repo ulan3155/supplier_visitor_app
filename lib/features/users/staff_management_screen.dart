@@ -233,49 +233,59 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: [
-                        SizedBox(
-                          width: 300,
-                          child: TextField(
-                            controller: _companyCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Nama perusahaan (kop laporan & kartu)',
-                            ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final companyField = TextField(
+                          controller: _companyCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Nama perusahaan (kop laporan & kartu)',
                           ),
-                        ),
-                        SizedBox(
-                          width: 300,
-                          child: TextField(
-                            controller: _siteCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Lokasi pos security',
-                            ),
+                        );
+                        final siteField = TextField(
+                          controller: _siteCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Lokasi pos security',
                           ),
-                        ),
-                        SizedBox(
-                          width: 180,
-                          child: DropdownButtonFormField<int>(
-                            initialValue: _overstayHours,
-                            decoration: const InputDecoration(
-                              labelText: 'Batas overstay',
-                            ),
-                            items: const [2, 3, 4, 6, 8, 12, 24]
-                                .map(
-                                  (h) => DropdownMenuItem(
-                                    value: h,
-                                    child: Text('$h jam'),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setState(() => _overstayHours = v);
-                            },
+                        );
+                        final overstayField = DropdownButtonFormField<int>(
+                          initialValue: _overstayHours,
+                          decoration: const InputDecoration(
+                            labelText: 'Batas overstay',
                           ),
-                        ),
-                      ],
+                          items: const [2, 3, 4, 6, 8, 12, 24]
+                              .map(
+                                (h) => DropdownMenuItem(
+                                  value: h,
+                                  child: Text('$h jam'),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setState(() => _overstayHours = v);
+                          },
+                        );
+
+                        if (constraints.maxWidth < 760) {
+                          return Column(
+                            children: [
+                              companyField,
+                              const SizedBox(height: 12),
+                              siteField,
+                              const SizedBox(height: 12),
+                              overstayField,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(flex: 2, child: companyField),
+                            const SizedBox(width: 12),
+                            Expanded(flex: 2, child: siteField),
+                            const SizedBox(width: 12),
+                            Expanded(child: overstayField),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 16),
                     Row(

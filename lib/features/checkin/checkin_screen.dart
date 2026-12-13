@@ -630,9 +630,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                               strokeWidth: 2,
                               color: _category == VisitCategory.darurat
                                   ? Colors.white
-                                  : (context.isDarkShift
-                                      ? p.canvas
-                                      : p.accentOn),
+                                  : p.accentOn,
                             ),
                           )
                         : Icon(
@@ -1202,7 +1200,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                     width: selected ? 1.2 : 1,
                   ),
                   labelStyle: textTheme.labelMedium?.copyWith(
-                    color: selected ? p.danger : p.textSecondary,
+                    color: selected ? p.danger : p.textPrimary,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                   onSelected: (_) => setState(() {

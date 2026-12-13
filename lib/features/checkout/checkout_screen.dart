@@ -250,73 +250,77 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
                   ),
                 )
               else
-                Container(
-                  decoration: BoxDecoration(
-                    color: p.surface,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-                    border: Border.all(color: p.border),
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: filteredActive.length,
-                    separatorBuilder: (_, _) => const Divider(),
-                    itemBuilder: (context, index) {
-                      final v = filteredActive[index];
-                      final overstay = v.isOverstay(overstayHours, now);
-                      final isDarurat = v.visitCategory == VisitCategory.darurat;
-                      final tone = (overstay || isDarurat)
-                          ? BadgeTone.overstay
-                          : (v.hasVisitorCard
-                              ? BadgeTone.active
-                              : BadgeTone.neutral);
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final cols = constraints.maxWidth >= 1120
+                        ? 3
+                        : constraints.maxWidth >= 680
+                            ? 2
+                            : 1;
+                    const gap = 16.0;
+                    final cardWidth =
+                        (constraints.maxWidth - gap * (cols - 1)) / cols;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: filteredActive.map((v) {
+                        final overstay = v.isOverstay(overstayHours, now);
+                        final isDarurat =
+                            v.visitCategory == VisitCategory.darurat;
+                        final tone = (overstay || isDarurat)
+                            ? BadgeTone.overstay
+                            : (v.hasVisitorCard
+                                ? BadgeTone.active
+                                : BadgeTone.neutral);
 
-                      return InkWell(
-                        onTap: () => VisitDetailSheet.show(
-                          context,
-                          visit: v,
-                          currentUser: widget.currentUser,
-                          services: widget.services,
-                          overstayHours: overstayHours,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: LayoutBuilder(
-                            builder: (ctx, c) {
-                              final compact = c.maxWidth < 680;
-                              final info = Column(
+                        return SizedBox(
+                          width: cardWidth,
+                          child: InkWell(
+                            onTap: () => VisitDetailSheet.show(
+                              context,
+                              visit: v,
+                              currentUser: widget.currentUser,
+                              services: widget.services,
+                              overstayHours: overstayHours,
+                            ),
+                            borderRadius:
+                                BorderRadius.circular(AppTheme.radiusCard),
+                            child: Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: p.surface,
+                                borderRadius:
+                                    BorderRadius.circular(AppTheme.radiusCard),
+                                border: Border.all(
+                                  color: (overstay || isDarurat)
+                                      ? p.danger.withValues(alpha: 0.45)
+                                      : p.border,
+                                ),
+                              ),
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
+                                  Row(
                                     children: [
                                       VisitorCardBadge(
                                         cardNumber: v.displayCardTag,
                                         tone: tone,
+                                        large: true,
                                       ),
+                                      const Spacer(),
                                       StatusLabel(
                                         label: overstay
                                             ? 'Overstay (> ${overstayHours}j)'
                                             : v.visitCategory.label,
                                         tone: tone,
                                       ),
-                                      Text(
-                                        'Masuk ${DateFormatters.time(v.checkInAt)} · ${DateFormatters.duration(v.elapsedDuration(now))}',
-                                        style: AppTheme.mono(
-                                          color: overstay
-                                              ? p.danger
-                                              : p.textMuted,
-                                          fontSize: 12,
-                                        ),
-                                      ),
                                     ],
                                   ),
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: 14),
                                   Text(
                                     v.displayPrimaryTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: textTheme.titleMedium?.copyWith(
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -324,50 +328,87 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
                                   const SizedBox(height: 2),
                                   Text(
                                     v.displaySecondarySubtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: textTheme.bodySmall,
                                   ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    'Tujuan: ${v.hostTarget} · ${v.visitPurpose}${v.allCardNumbers.length > 1 ? ' · Kartu: ${v.allCardsSummary}' : ''}',
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: p.textSecondary,
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: p.surfaceSubtle,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Tujuan: ${v.hostTarget} · ${v.visitPurpose}',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.bodySmall?.copyWith(
+                                            color: p.textPrimary,
+                                          ),
+                                        ),
+                                        if (v.allCardNumbers.length > 1) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'Kartu: ${v.allCardsSummary}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTheme.mono(
+                                              color: p.textSecondary,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
+                                  const SizedBox(height: 14),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          'Masuk ${DateFormatters.time(v.checkInAt)} · ${DateFormatters.duration(v.elapsedDuration(now))}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTheme.mono(
+                                            color: overstay
+                                                ? p.danger
+                                                : p.textMuted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      FilledButton.icon(
+                                        onPressed: () => _processCheckOut(v),
+                                        icon: const Icon(
+                                          LucideIcons.logOut,
+                                          size: 15,
+                                        ),
+                                        label: const Text('Check-Out'),
+                                        style: FilledButton.styleFrom(
+                                          minimumSize: const Size(0, 36),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ],
-                              );
-
-                              final actionButton = FilledButton.icon(
-                                onPressed: () => _processCheckOut(v),
-                                icon: const Icon(LucideIcons.logOut, size: 15),
-                                label: const Text('Check-Out'),
-                              );
-
-                              if (compact) {
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    info,
-                                    const SizedBox(height: 12),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: actionButton,
-                                    ),
-                                  ],
-                                );
-                              }
-                              return Row(
-                                children: [
-                                  Expanded(child: info),
-                                  const SizedBox(width: 16),
-                                  actionButton,
-                                ],
-                              );
-                            },
+                              ),
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      }).toList(),
+                    );
+                  },
                 ),
 
               // Completed Check-Outs today
