@@ -20,23 +20,113 @@ class VisitorsScreen extends StatefulWidget {
     super.key,
     required this.services,
     required this.currentUser,
-    required this.visitors,
   });
 
   final AppServices services;
   final AppUser currentUser;
-  final List<VisitorProfile> visitors;
 
   @override
   State<VisitorsScreen> createState() => _VisitorsScreenState();
 }
 
 class _VisitorsScreenState extends State<VisitorsScreen> {
+  static const int _pageSize = 20;
+
+  final ScrollController _scrollController = ScrollController();
+  final List<VisitorProfile> _visitors = [];
+
+  Object? _cursor;
+  bool _hasMore = true;
+  bool _initialLoading = true;
+  bool _loadingMore = false;
+  String? _loadError;
+
   String _query = '';
   _VisitorFilter _filter = _VisitorFilter.all;
 
-  void _openForm({VisitorProfile? existing}) {
-    showDialog<void>(
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 240) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _initialLoading = true;
+      _loadError = null;
+      _cursor = null;
+      _hasMore = true;
+    });
+    try {
+      final page = await widget.services.visitorRepository.fetchVisitorsPage(
+        limit: _pageSize,
+      );
+      if (!mounted) return;
+      setState(() {
+        _visitors
+          ..clear()
+          ..addAll(page.items);
+        _cursor = page.cursor;
+        _hasMore = page.hasMore;
+        _initialLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.toString().replaceFirst('Exception: ', '');
+        _initialLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_initialLoading || _loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await widget.services.visitorRepository.fetchVisitorsPage(
+        limit: _pageSize,
+        cursor: _cursor,
+      );
+      if (!mounted) return;
+      setState(() {
+        final existingIds = _visitors.map((e) => e.id).toSet();
+        for (final item in page.items) {
+          if (existingIds.add(item.id)) {
+            _visitors.add(item);
+          }
+        }
+        _cursor = page.cursor;
+        _hasMore = page.hasMore;
+        _loadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memuat data visitor berikutnya: $e')),
+      );
+    }
+  }
+
+  Future<void> _openForm({VisitorProfile? existing}) async {
+    await showDialog<void>(
       context: context,
       builder: (_) => _VisitorProfileDialog(
         services: widget.services,
@@ -44,6 +134,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
         existing: existing,
       ),
     );
+    if (mounted) _refresh();
   }
 
   @override
@@ -51,7 +142,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
 
-    final filtered = widget.visitors.where((v) {
+    final filtered = _visitors.where((v) {
       final matchesFilter = switch (_filter) {
         _VisitorFilter.all => true,
         _VisitorFilter.verified => v.isVerified,
@@ -73,41 +164,56 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
       return true;
     }).toList();
 
-    final verifiedCount = widget.visitors.where((v) => v.isVerified).length;
-    final blacklistCount = widget.visitors.where((v) => v.isBlacklisted).length;
+    final verifiedCount = _visitors.where((v) => v.isVerified).length;
+    final blacklistCount = _visitors.where((v) => v.isBlacklisted).length;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1400),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Data Visitor', style: textTheme.headlineMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${widget.visitors.length} terdaftar · $verifiedCount terverifikasi · $blacklistCount blacklist',
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _openForm(),
-                    icon: const Icon(LucideIcons.userPlus, size: 16),
-                    label: const Text('Tambah Visitor'),
-                  ),
-                ],
-              ),
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1400),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Data Visitor', style: textTheme.headlineMedium),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${_visitors.length} dimuat · $verifiedCount terverifikasi · $blacklistCount blacklist${_hasMore ? ' (scroll untuk muat lagi)' : ''}',
+                          style: textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _initialLoading ? null : _refresh,
+                          icon: const Icon(LucideIcons.refreshCw, size: 15),
+                          label: const Text('Muat ulang'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () => _openForm(),
+                          icon: const Icon(LucideIcons.userPlus, size: 16),
+                          label: const Text('Tambah Visitor'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               const SizedBox(height: 20),
 
               // Search & Filter Bar
@@ -154,7 +260,25 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
               ),
               const SizedBox(height: 16),
 
-              if (filtered.isEmpty)
+              if (_initialLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_loadError != null)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: p.dangerTint,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                  ),
+                  child: Text(
+                    'Gagal memuat data visitor: $_loadError',
+                    style: textTheme.bodyMedium?.copyWith(color: p.danger),
+                  ),
+                )
+              else if (filtered.isEmpty)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
@@ -171,7 +295,7 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                       Icon(LucideIcons.users, size: 26, color: p.textMuted),
                       const SizedBox(height: 12),
                       Text(
-                        widget.visitors.isEmpty
+                        _visitors.isEmpty
                             ? 'Belum ada data visitor terdaftar'
                             : 'Tidak ada visitor yang cocok dengan pencarian',
                         style: textTheme.titleMedium,
@@ -356,10 +480,36 @@ class _VisitorsScreenState extends State<VisitorsScreen> {
                     );
                   },
                 ),
+              // Lazy-load pagination footer
+              if (!_initialLoading && _visitors.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Center(
+                  child: _loadingMore
+                      ? const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        )
+                      : _hasMore
+                          ? OutlinedButton.icon(
+                              onPressed: _loadMore,
+                              icon: const Icon(LucideIcons.chevronDown, size: 16),
+                              label: const Text('Muat 20 visitor berikutnya'),
+                            )
+                          : Text(
+                              'Semua data visitor sudah dimuat (${_visitors.length})',
+                              style: textTheme.labelSmall,
+                            ),
+                ),
+              ],
             ],
           ),
         ),
       ),
+    ),
     );
   }
 }

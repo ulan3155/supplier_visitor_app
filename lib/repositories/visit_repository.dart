@@ -4,11 +4,25 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/utils/qr_payload.dart';
 import '../models/app_user.dart';
 import '../models/identity_type.dart';
+import '../models/paged_result.dart';
 import '../models/visit.dart';
 import '../models/visitor_card.dart';
 
 abstract class VisitRepository {
-  Stream<List<Visit>> watchVisits();
+  /// Lightweight real-time stream limited to the most recent visits for Dashboard.
+  Stream<List<Visit>> watchVisits({int limit = 50});
+
+  /// Cursor-based lazy pagination for History infinite scroll.
+  Future<PagedResult<Visit>> fetchVisitsPage({
+    int limit = 20,
+    Object? cursor,
+  });
+
+  /// On-demand range query for Reports & PDF generation.
+  Future<List<Visit>> fetchVisitsByDateRange({
+    required DateTime start,
+    required DateTime end,
+  });
 
   /// Registers a check-in visit. If a VISITOR card is selected, locks it atomically.
   /// For `instansi` or `darurat`, card and ID collateral may be omitted.
@@ -56,11 +70,51 @@ class FirestoreVisitRepository implements VisitRepository {
       _firestore.collection('kartu_visitor');
 
   @override
-  Stream<List<Visit>> watchVisits() {
+  Stream<List<Visit>> watchVisits({int limit = 50}) {
     return _visitsRef
         .orderBy('checkInAt', descending: true)
+        .limit(limit)
         .snapshots()
         .map((snap) => snap.docs.map(Visit.fromFirestore).toList());
+  }
+
+  @override
+  Future<PagedResult<Visit>> fetchVisitsPage({
+    int limit = 20,
+    Object? cursor,
+  }) async {
+    Query<Map<String, dynamic>> query = _visitsRef
+        .orderBy('checkInAt', descending: true)
+        .limit(limit);
+    if (cursor is DocumentSnapshot<Map<String, dynamic>>) {
+      query = query.startAfterDocument(cursor);
+    }
+    final snap = await query.get();
+    final items = snap.docs.map(Visit.fromFirestore).toList();
+    return PagedResult<Visit>(
+      items: items,
+      cursor: snap.docs.isNotEmpty ? snap.docs.last : cursor,
+      hasMore: snap.docs.length == limit,
+    );
+  }
+
+  @override
+  Future<List<Visit>> fetchVisitsByDateRange({
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final startTs = Timestamp.fromDate(
+      DateTime(start.year, start.month, start.day),
+    );
+    final endTs = Timestamp.fromDate(
+      DateTime(end.year, end.month, end.day, 23, 59, 59, 999),
+    );
+    final snap = await _visitsRef
+        .where('checkInAt', isGreaterThanOrEqualTo: startTs)
+        .where('checkInAt', isLessThanOrEqualTo: endTs)
+        .orderBy('checkInAt', descending: true)
+        .get();
+    return snap.docs.map(Visit.fromFirestore).toList();
   }
 
   @override
@@ -310,12 +364,55 @@ class SupabaseVisitRepository implements VisitRepository {
   final SupabaseClient _client;
 
   @override
-  Stream<List<Visit>> watchVisits() {
+  Stream<List<Visit>> watchVisits({int limit = 50}) {
     return _client
         .from('kunjungan')
         .stream(primaryKey: ['id'])
         .order('check_in_at', ascending: false)
+        .limit(limit)
         .map((rows) => rows.map(Visit.fromSupabase).toList());
+  }
+
+  @override
+  Future<PagedResult<Visit>> fetchVisitsPage({
+    int limit = 20,
+    Object? cursor,
+  }) async {
+    final offset = cursor is int ? cursor : 0;
+    final rows = await _client
+        .from('kunjungan')
+        .select()
+        .order('check_in_at', ascending: false)
+        .range(offset, offset + limit - 1);
+    final items = (rows as List)
+        .map((e) => Visit.fromSupabase(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    return PagedResult<Visit>(
+      items: items,
+      cursor: offset + items.length,
+      hasMore: items.length == limit,
+    );
+  }
+
+  @override
+  Future<List<Visit>> fetchVisitsByDateRange({
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final startIso =
+        DateTime(start.year, start.month, start.day).toUtc().toIso8601String();
+    final endIso = DateTime(end.year, end.month, end.day, 23, 59, 59, 999)
+        .toUtc()
+        .toIso8601String();
+    final rows = await _client
+        .from('kunjungan')
+        .select()
+        .gte('check_in_at', startIso)
+        .lte('check_in_at', endIso)
+        .order('check_in_at', ascending: false);
+    return (rows as List)
+        .map((e) => Visit.fromSupabase(Map<String, dynamic>.from(e as Map)))
+        .toList();
   }
 
   @override

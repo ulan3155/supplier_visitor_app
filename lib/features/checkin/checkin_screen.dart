@@ -27,7 +27,6 @@ class CheckInScreen extends StatefulWidget {
     required this.currentUser,
     required this.cards,
     required this.recentVisits,
-    required this.visitors,
     required this.onSaved,
   });
 
@@ -35,7 +34,6 @@ class CheckInScreen extends StatefulWidget {
   final AppUser currentUser;
   final List<VisitorCard> cards;
   final List<Visit> recentVisits;
-  final List<VisitorProfile> visitors;
   final VoidCallback onSaved;
 
   @override
@@ -83,8 +81,25 @@ class _CheckInScreenState extends State<CheckInScreen> {
   bool _ktpGuaranteed = false;
   String? _selectedCardId;
   VisitorProfile? _linkedVisitor;
+  List<VisitorProfile> _quickVisitors = const [];
   bool _submitting = false;
   VisitValidationResult? _validation;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadQuickVisitors();
+  }
+
+  Future<void> _loadQuickVisitors() async {
+    try {
+      final list = await widget.services.visitorRepository
+          .fetchQuickVisitors(limit: 12);
+      if (mounted) setState(() => _quickVisitors = list);
+    } catch (_) {
+      // Non-blocking quick suggestions.
+    }
+  }
 
   @override
   void dispose() {
@@ -540,13 +555,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 const SizedBox(height: 16),
               ],
 
-              if (_isRegular && widget.visitors.isNotEmpty) ...[
+              if (_isRegular && _quickVisitors.isNotEmpty) ...[
                 Text('Pilih dari Data Visitor', style: textTheme.labelMedium),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: widget.visitors.take(6).map((v) {
+                  children: _quickVisitors.take(6).map((v) {
                     return ActionChip(
                       label: Text(
                         v.isBlacklisted

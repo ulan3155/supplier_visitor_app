@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:printing/printing.dart';
 
+import '../../core/di/app_services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatters.dart';
 import '../../models/app_user.dart';
@@ -13,13 +14,13 @@ import '../../widgets/visitor_card_badge.dart';
 class ReportScreen extends StatefulWidget {
   const ReportScreen({
     super.key,
+    required this.services,
     required this.currentUser,
-    required this.visits,
     required this.settings,
   });
 
+  final AppServices services;
   final AppUser currentUser;
-  final List<Visit> visits;
   final PosSettings settings;
 
   @override
@@ -30,7 +31,10 @@ class _ReportScreenState extends State<ReportScreen> {
   late DateTime _startDate;
   late DateTime _endDate;
   String _statusFilter = 'all';
+  bool _loading = true;
   bool _exporting = false;
+  String? _loadError;
+  List<Visit> _rangeVisits = const [];
 
   @override
   void initState() {
@@ -38,6 +42,29 @@ class _ReportScreenState extends State<ReportScreen> {
     final now = DateTime.now();
     _startDate = DateTime(now.year, now.month, now.day);
     _endDate = DateTime(now.year, now.month, now.day);
+    _loadRange();
+  }
+
+  Future<void> _loadRange() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final fetched = await widget.services.visitRepository
+          .fetchVisitsByDateRange(start: _startDate, end: _endDate);
+      if (!mounted) return;
+      setState(() {
+        _rangeVisits = fetched;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
   }
 
   void _applyPreset(int daysBack) {
@@ -47,6 +74,7 @@ class _ReportScreenState extends State<ReportScreen> {
       _startDate = today.subtract(Duration(days: daysBack));
       _endDate = today;
     });
+    _loadRange();
   }
 
   void _applyThisMonth() {
@@ -55,6 +83,7 @@ class _ReportScreenState extends State<ReportScreen> {
       _startDate = DateTime(now.year, now.month, 1);
       _endDate = DateTime(now.year, now.month, now.day);
     });
+    _loadRange();
   }
 
   Future<void> _pickDateRange() async {
@@ -70,22 +99,12 @@ class _ReportScreenState extends State<ReportScreen> {
         _startDate = picked.start;
         _endDate = picked.end;
       });
+      _loadRange();
     }
   }
 
   List<Visit> get _filteredVisits {
-    final start = DateTime(_startDate.year, _startDate.month, _startDate.day);
-    final end = DateTime(
-      _endDate.year,
-      _endDate.month,
-      _endDate.day,
-      23,
-      59,
-      59,
-    );
-    return widget.visits.where((v) {
-      final local = v.checkInAt.toLocal();
-      if (local.isBefore(start) || local.isAfter(end)) return false;
+    return _rangeVisits.where((v) {
       if (_statusFilter == 'dipinjam' && !v.isActive) return false;
       if (_statusFilter == 'selesai' && v.isActive) return false;
       if (_statusFilter == 'khusus' &&
@@ -295,7 +314,20 @@ class _ReportScreenState extends State<ReportScreen> {
                     const SizedBox(height: 12),
                     Container(height: 2, color: p.accent),
                     const SizedBox(height: 16),
-                    if (rows.isEmpty)
+                    if (_loading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_loadError != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Text(
+                          'Gagal memuat laporan: $_loadError',
+                          style: textTheme.bodyMedium?.copyWith(color: p.danger),
+                        ),
+                      )
+                    else if (rows.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 36),
                         child: Center(

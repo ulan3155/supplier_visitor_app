@@ -36,13 +36,20 @@ abstract class ImageStorageRepository {
   Uint8List? getLocalPreviewBytes(String path);
 }
 
+class _CachedSignedUrl {
+  const _CachedSignedUrl(this.url, this.expiresAt);
+  final String url;
+  final DateTime expiresAt;
+}
+
 /// Uploads compressed internal evidence photos to Supabase Storage private
-/// bucket (`visit-evidence`) and generates short-lived signed URLs.
+/// bucket (`visit-evidence`) and generates cached short-lived signed URLs.
 class SupabaseImageStorageRepository implements ImageStorageRepository {
   SupabaseImageStorageRepository({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
+  final Map<String, _CachedSignedUrl> _urlCache = {};
 
   @override
   bool get isCloudStorageConfigured => true;
@@ -85,15 +92,26 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
             upsert: true,
           ),
         );
+    _urlCache.remove(objectPath);
     return objectPath;
   }
 
   @override
   Future<String?> getSignedUrl(String path) async {
     if (path.startsWith('local://')) return null;
-    return _client.storage
+    final now = DateTime.now();
+    final cached = _urlCache[path];
+    if (cached != null && now.isBefore(cached.expiresAt)) {
+      return cached.url;
+    }
+    final url = await _client.storage
         .from(AppConfig.supabaseEvidenceBucket)
         .createSignedUrl(path, 900); // 15 minutes
+    _urlCache[path] = _CachedSignedUrl(
+      url,
+      now.add(const Duration(minutes: 12)),
+    );
+    return url;
   }
 
   @override

@@ -12,18 +12,17 @@ import '../../widgets/visitor_card_badge.dart';
 
 enum _HistoryFilter { all, active, completed, overstay, special }
 
+/// Paginated lazy-loading History screen with infinite scroll (20 items/page).
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
     super.key,
     required this.services,
     required this.currentUser,
-    required this.visits,
     required this.settings,
   });
 
   final AppServices services;
   final AppUser currentUser;
-  final List<Visit> visits;
   final PosSettings settings;
 
   @override
@@ -31,9 +30,112 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
+  static const int _pageSize = 20;
+
+  final ScrollController _scrollController = ScrollController();
+  final List<Visit> _items = [];
+
+  Object? _cursor;
+  bool _hasMore = true;
+  bool _initialLoading = true;
+  bool _loadingMore = false;
+  String? _loadError;
+
   String _query = '';
   _HistoryFilter _filter = _HistoryFilter.all;
   DateTimeRange? _dateRange;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 240) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _initialLoading = true;
+      _loadError = null;
+      _cursor = null;
+      _hasMore = true;
+    });
+    try {
+      final page = await widget.services.visitRepository.fetchVisitsPage(
+        limit: _pageSize,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(page.items);
+        _cursor = page.cursor;
+        _hasMore = page.hasMore;
+        _initialLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.toString().replaceFirst('Exception: ', '');
+        _initialLoading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_initialLoading || _loadingMore || !_hasMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final page = await widget.services.visitRepository.fetchVisitsPage(
+        limit: _pageSize,
+        cursor: _cursor,
+      );
+      if (!mounted) return;
+      setState(() {
+        final existingIds = _items.map((e) => e.id).toSet();
+        for (final item in page.items) {
+          if (existingIds.add(item.id)) {
+            _items.add(item);
+          }
+        }
+        _cursor = page.cursor;
+        _hasMore = page.hasMore;
+        _loadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingMore = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memuat halaman berikutnya: $e')),
+      );
+    }
+  }
+
+  Future<void> _openDetail(Visit v) async {
+    await VisitDetailSheet.show(
+      context,
+      visit: v,
+      currentUser: widget.currentUser,
+      services: widget.services,
+      overstayHours: widget.settings.overstayHours,
+    );
+    if (mounted) _refresh();
+  }
 
   Future<void> _pickRange() async {
     final now = DateTime.now();
@@ -58,7 +160,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final textTheme = Theme.of(context).textTheme;
     final overstayHours = widget.settings.overstayHours;
 
-    final filtered = widget.visits.where((v) {
+    final filtered = _items.where((v) {
       final overstay = v.isOverstay(overstayHours);
       final matchesFilter = switch (_filter) {
         _HistoryFilter.all => true,
@@ -100,106 +202,163 @@ class _HistoryScreenState extends State<HistoryScreen> {
       return true;
     }).toList();
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1400),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1400),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Riwayat Kunjungan',
+                            style: textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${filtered.length} ditampilkan dari ${_items.length} log dimuat${_hasMore ? ' (scroll untuk muat lagi)' : ''}',
+                            style: textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _initialLoading ? null : _refresh,
+                      icon: const Icon(LucideIcons.refreshCw, size: 15),
+                      label: const Text('Muat ulang'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                // Search & Filter Bar
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 280,
+                      child: TextField(
+                        onChanged: (val) => setState(() => _query = val),
+                        decoration: const InputDecoration(
+                          hintText: 'Cari pengunjung, instansi, keperluan, kartu, plat',
+                          prefixIcon: Icon(LucideIcons.search, size: 16),
+                        ),
+                      ),
+                    ),
+                    _filterChip('Semua', _HistoryFilter.all),
+                    _filterChip('Dipinjam', _HistoryFilter.active),
+                    _filterChip('Selesai', _HistoryFilter.completed),
+                    _filterChip('Overstay', _HistoryFilter.overstay),
+                    _filterChip('Instansi / Darurat', _HistoryFilter.special),
+                    OutlinedButton.icon(
+                      onPressed: _pickRange,
+                      icon: const Icon(LucideIcons.calendar, size: 15),
+                      label: Text(
+                        _dateRange == null
+                            ? 'Filter tanggal'
+                            : '${DateFormatters.dateShort(_dateRange!.start)} - ${DateFormatters.dateShort(_dateRange!.end)}',
+                      ),
+                    ),
+                    if (_dateRange != null)
+                      IconButton(
+                        onPressed: () => setState(() => _dateRange = null),
+                        icon: const Icon(LucideIcons.x, size: 16),
+                        tooltip: 'Hapus filter tanggal',
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                if (_initialLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 48),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_loadError != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: p.dangerTint,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                    ),
+                    child: Text(
+                      'Gagal memuat riwayat: $_loadError',
+                      style: textTheme.bodyMedium?.copyWith(color: p.danger),
+                    ),
+                  )
+                else if (filtered.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 48,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+                      border: Border.all(color: p.border),
+                    ),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Riwayat Kunjungan', style: textTheme.headlineMedium),
-                        const SizedBox(height: 4),
+                        Icon(LucideIcons.fileSearch, size: 24, color: p.textMuted),
+                        const SizedBox(height: 12),
                         Text(
-                          '${filtered.length} dari ${widget.visits.length} log kunjungan ditampilkan',
-                          style: textTheme.bodySmall,
+                          'Belum ada riwayat yang cocok dengan filter',
+                          style: textTheme.titleMedium,
                         ),
                       ],
                     ),
+                  )
+                else
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth >= 860) {
+                        return _buildDesktopTable(context, filtered);
+                      }
+                      return _buildMobileList(context, filtered);
+                    },
+                  ),
+
+                // Lazy-load footer
+                if (!_initialLoading && _items.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Center(
+                    child: _loadingMore
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : _hasMore
+                            ? OutlinedButton.icon(
+                                onPressed: _loadMore,
+                                icon: const Icon(LucideIcons.chevronDown, size: 16),
+                                label: const Text('Muat 20 riwayat berikutnya'),
+                              )
+                            : Text(
+                                'Semua riwayat sudah dimuat (${_items.length})',
+                                style: textTheme.labelSmall,
+                              ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 20),
-
-              // Search & Filter Bar
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 280,
-                    child: TextField(
-                      onChanged: (val) => setState(() => _query = val),
-                      decoration: const InputDecoration(
-                        hintText: 'Cari pengunjung, instansi, keperluan, kartu, plat',
-                        prefixIcon: Icon(LucideIcons.search, size: 16),
-                      ),
-                    ),
-                  ),
-                  _filterChip('Semua', _HistoryFilter.all),
-                  _filterChip('Dipinjam', _HistoryFilter.active),
-                  _filterChip('Selesai', _HistoryFilter.completed),
-                  _filterChip('Overstay', _HistoryFilter.overstay),
-                  _filterChip('Instansi / Darurat', _HistoryFilter.special),
-                  OutlinedButton.icon(
-                    onPressed: _pickRange,
-                    icon: const Icon(LucideIcons.calendar, size: 15),
-                    label: Text(
-                      _dateRange == null
-                          ? 'Filter tanggal'
-                          : '${DateFormatters.dateShort(_dateRange!.start)} - ${DateFormatters.dateShort(_dateRange!.end)}',
-                    ),
-                  ),
-                  if (_dateRange != null)
-                    IconButton(
-                      onPressed: () => setState(() => _dateRange = null),
-                      icon: const Icon(LucideIcons.x, size: 16),
-                      tooltip: 'Hapus filter tanggal',
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              if (filtered.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 48,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.surface,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-                    border: Border.all(color: p.border),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(LucideIcons.fileSearch, size: 24, color: p.textMuted),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Belum ada riwayat yang cocok dengan filter',
-                        style: textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                )
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth >= 860) {
-                      return _buildDesktopTable(context, filtered);
-                    }
-                    return _buildMobileList(context, filtered);
-                  },
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -257,13 +416,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ? BadgeTone.overstay
                       : (v.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
               return DataRow(
-                onSelectChanged: (_) => VisitDetailSheet.show(
-                  context,
-                  visit: v,
-                  currentUser: widget.currentUser,
-                  services: widget.services,
-                  overstayHours: overstayHours,
-                ),
+                onSelectChanged: (_) => _openDetail(v),
                 cells: [
                   DataCell(
                     VisitorCardBadge(
@@ -283,7 +436,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           ),
                         ),
                         Text(
-                          '${v.companyName} · ${v.phoneNumber}',
+                          '${v.companyName}${v.phoneNumber.isNotEmpty ? ' · ${v.phoneNumber}' : ''}',
                           style: textTheme.labelSmall,
                         ),
                       ],
@@ -346,8 +499,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
         borderRadius: BorderRadius.circular(AppTheme.radiusCard),
         border: Border.all(color: p.border),
       ),
-      child: Column(
-        children: List.generate(items.length, (index) {
+      child: ListView.separated(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const Divider(),
+        itemBuilder: (context, index) {
           final v = items[index];
           final overstay = v.isOverstay(overstayHours);
           final isDarurat = v.visitCategory == VisitCategory.darurat;
@@ -356,63 +513,52 @@ class _HistoryScreenState extends State<HistoryScreen> {
               : (overstay || isDarurat)
                   ? BadgeTone.overstay
                   : (v.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
-          return Column(
-            children: [
-              if (index > 0) const Divider(),
-              InkWell(
-                onTap: () => VisitDetailSheet.show(
-                  context,
-                  visit: v,
-                  currentUser: widget.currentUser,
-                  services: widget.services,
-                  overstayHours: overstayHours,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          return InkWell(
+            onTap: () => _openDetail(v),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          VisitorCardBadge(
-                            cardNumber: v.displayCardTag,
-                            tone: tone,
-                          ),
-                          const SizedBox(width: 8),
-                          StatusLabel(
-                            label: overstay ? 'Overstay' : v.activeStatusLabel,
-                            tone: tone,
-                          ),
-                          const Spacer(),
-                          Text(
-                            DateFormatters.dateTime(v.checkInAt),
-                            style: AppTheme.mono(
-                              color: p.textMuted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
+                      VisitorCardBadge(
+                        cardNumber: v.displayCardTag,
+                        tone: tone,
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(width: 8),
+                      StatusLabel(
+                        label: overstay ? 'Overstay' : v.activeStatusLabel,
+                        tone: tone,
+                      ),
+                      const Spacer(),
                       Text(
-                        v.visitorName,
-                        style: textTheme.titleSmall?.copyWith(
-                          color: p.textPrimary,
-                          fontWeight: FontWeight.w600,
+                        DateFormatters.dateTime(v.checkInAt),
+                        style: AppTheme.mono(
+                          color: p.textMuted,
+                          fontSize: 11,
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${v.companyName} · ${v.visitPurpose}',
-                        style: textTheme.bodySmall,
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  Text(
+                    v.visitorName,
+                    style: textTheme.titleSmall?.copyWith(
+                      color: p.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${v.companyName} · ${v.visitPurpose}',
+                    style: textTheme.bodySmall,
+                  ),
+                ],
               ),
-            ],
+            ),
           );
-        }),
+        },
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/app_user.dart';
 import '../models/identity_type.dart';
+import '../models/paged_result.dart';
 import '../models/visitor_profile.dart';
 
 class VisitorRepository {
@@ -15,14 +16,38 @@ class VisitorRepository {
 
   String newVisitorId() => _visitorsRef.doc().id;
 
-  Stream<List<VisitorProfile>> watchVisitors() {
-    return _visitorsRef.snapshots().map((snap) {
-      final items = snap.docs.map(VisitorProfile.fromFirestore).toList();
-      items.sort(
-        (a, b) => a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase()),
-      );
-      return items;
-    });
+  Stream<List<VisitorProfile>> watchVisitors({int limit = 20}) {
+    return _visitorsRef
+        .orderBy('fullName')
+        .limit(limit)
+        .snapshots()
+        .map((snap) => snap.docs.map(VisitorProfile.fromFirestore).toList());
+  }
+
+  /// Cursor-based lazy pagination for the Master Visitor directory.
+  Future<PagedResult<VisitorProfile>> fetchVisitorsPage({
+    int limit = 20,
+    Object? cursor,
+  }) async {
+    Query<Map<String, dynamic>> query = _visitorsRef
+        .orderBy('fullName')
+        .limit(limit);
+    if (cursor is DocumentSnapshot<Map<String, dynamic>>) {
+      query = query.startAfterDocument(cursor);
+    }
+    final snap = await query.get();
+    final items = snap.docs.map(VisitorProfile.fromFirestore).toList();
+    return PagedResult<VisitorProfile>(
+      items: items,
+      cursor: snap.docs.isNotEmpty ? snap.docs.last : cursor,
+      hasMore: snap.docs.length == limit,
+    );
+  }
+
+  /// Lightweight fetch for the Check-in quick picker (avoids streaming full directory).
+  Future<List<VisitorProfile>> fetchQuickVisitors({int limit = 12}) async {
+    final snap = await _visitorsRef.orderBy('fullName').limit(limit).get();
+    return snap.docs.map(VisitorProfile.fromFirestore).toList();
   }
 
   Future<VisitorProfile> createVisitor({

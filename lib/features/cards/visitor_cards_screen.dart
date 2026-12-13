@@ -312,125 +312,128 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
                             : constraints.maxWidth >= 500
                                 ? 2
                                 : 1;
-                    const gap = 16.0;
-                    final width =
-                        (constraints.maxWidth - gap * (cols - 1)) / cols;
 
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: widget.cards.map((card) {
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: widget.cards.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        crossAxisSpacing: 16,
+                        mainAxisSpacing: 16,
+                        mainAxisExtent: 232,
+                      ),
+                      itemBuilder: (context, index) {
+                        final card = widget.cards[index];
                         final tone = switch (card.status) {
                           VisitorCardStatus.tersedia => BadgeTone.completed,
                           VisitorCardStatus.dipinjam => BadgeTone.active,
                           VisitorCardStatus.nonaktif => BadgeTone.neutral,
                         };
-                        return SizedBox(
-                          width: width,
-                          child: InkWell(
-                            onTap: () => _showLargeQrModal(card),
-                            borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-                            child: Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: p.surface,
-                                borderRadius:
-                                    BorderRadius.circular(AppTheme.radiusCard),
-                                border: Border.all(color: p.border),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      VisitorCardBadge(
-                                        cardNumber: card.cardNumber,
-                                        tone: tone,
+                        return InkWell(
+                          onTap: () => _showLargeQrModal(card),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusCard),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: p.surface,
+                              borderRadius:
+                                  BorderRadius.circular(AppTheme.radiusCard),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    VisitorCardBadge(
+                                      cardNumber: card.cardNumber,
+                                      tone: tone,
+                                    ),
+                                    const Spacer(),
+                                    StatusLabel(
+                                      label: card.status.label,
+                                      tone: tone,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Center(
+                                  child: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: p.border),
+                                    ),
+                                    child: QrImageView(
+                                      data: card.qrCode,
+                                      version: QrVersions.auto,
+                                      size: 96,
+                                      eyeStyle: const QrEyeStyle(
+                                        eyeShape: QrEyeShape.square,
+                                        color: Color(0xFF111315),
                                       ),
-                                      const Spacer(),
-                                      StatusLabel(
-                                        label: card.status.label,
-                                        tone: tone,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 14),
-                                  Center(
-                                    child: Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(color: p.border),
-                                      ),
-                                      child: QrImageView(
-                                        data: card.qrCode,
-                                        version: QrVersions.auto,
-                                        size: 96,
-                                        eyeStyle: const QrEyeStyle(
-                                          eyeShape: QrEyeShape.square,
-                                          color: Color(0xFF111315),
-                                        ),
-                                        dataModuleStyle: const QrDataModuleStyle(
-                                          dataModuleShape:
-                                              QrDataModuleShape.square,
-                                          color: Color(0xFF111315),
-                                        ),
+                                      dataModuleStyle: const QrDataModuleStyle(
+                                        dataModuleShape:
+                                            QrDataModuleShape.square,
+                                        color: Color(0xFF111315),
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(height: 12),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Ketuk untuk perbesar QR',
-                                          style: textTheme.labelSmall,
-                                        ),
+                                ),
+                                const Spacer(),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Ketuk untuk perbesar QR',
+                                        style: textTheme.labelSmall,
                                       ),
-                                      if (widget.currentUser.isAdmin &&
-                                          !card.isBorrowed) ...[
-                                        IconButton(
-                                          onPressed: () => widget
-                                              .services.visitorCardRepository
-                                              .setCardDisabled(
-                                            card,
-                                            card.status !=
-                                                VisitorCardStatus.nonaktif,
-                                          ),
-                                          icon: Icon(
-                                            card.status ==
-                                                    VisitorCardStatus.nonaktif
-                                                ? LucideIcons.circleCheck
-                                                : LucideIcons.ban,
-                                            size: 16,
-                                            color: p.textSecondary,
-                                          ),
-                                          tooltip: card.status ==
+                                    ),
+                                    if (widget.currentUser.isAdmin &&
+                                        !card.isBorrowed) ...[
+                                      IconButton(
+                                        onPressed: () => widget
+                                            .services.visitorCardRepository
+                                            .setCardDisabled(
+                                          card,
+                                          card.status !=
+                                              VisitorCardStatus.nonaktif,
+                                        ),
+                                        icon: Icon(
+                                          card.status ==
                                                   VisitorCardStatus.nonaktif
-                                              ? 'Aktifkan kartu'
-                                              : 'Nonaktifkan kartu',
+                                              ? LucideIcons.circleCheck
+                                              : LucideIcons.ban,
+                                          size: 16,
+                                          color: p.textSecondary,
                                         ),
-                                        IconButton(
-                                          onPressed: () => widget
-                                              .services.visitorCardRepository
-                                              .deleteCard(card),
-                                          icon: Icon(
-                                            LucideIcons.trash2,
-                                            size: 16,
-                                            color: p.danger,
-                                          ),
-                                          tooltip: 'Hapus kartu',
+                                        tooltip: card.status ==
+                                                VisitorCardStatus.nonaktif
+                                            ? 'Aktifkan kartu'
+                                            : 'Nonaktifkan kartu',
+                                      ),
+                                      IconButton(
+                                        onPressed: () => widget
+                                            .services.visitorCardRepository
+                                            .deleteCard(card),
+                                        icon: Icon(
+                                          LucideIcons.trash2,
+                                          size: 16,
+                                          color: p.danger,
                                         ),
-                                      ],
+                                        tooltip: 'Hapus kartu',
+                                      ),
                                     ],
-                                  ),
-                                ],
-                              ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         );
-                      }).toList(),
+                      },
                     );
                   },
                 ),

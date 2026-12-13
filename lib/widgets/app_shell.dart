@@ -15,7 +15,6 @@ import '../models/app_user.dart';
 import '../models/pos_settings.dart';
 import '../models/visit.dart';
 import '../models/visitor_card.dart';
-import '../models/visitor_profile.dart';
 
 class _NavItem {
   const _NavItem({
@@ -105,24 +104,17 @@ class _AppShellState extends State<AppShell> {
             final cards = cardsSnap.data ?? const <VisitorCard>[];
 
             return StreamBuilder<List<Visit>>(
-              stream: widget.services.visitRepository.watchVisits(),
+              stream: widget.services.visitRepository.watchVisits(limit: 50),
               builder: (context, visitsSnap) {
                 final visits = visitsSnap.data ?? const <Visit>[];
                 final activeCount = visits.where((v) => v.isActive).length;
 
-                return StreamBuilder<List<VisitorProfile>>(
-                  stream: widget.services.visitorRepository.watchVisitors(),
-                  builder: (context, visitorsSnap) {
-                    final visitors =
-                        visitorsSnap.data ?? const <VisitorProfile>[];
-
-                    final content = _buildPage(
-                      id: currentId,
-                      visits: visits,
-                      cards: cards,
-                      visitors: visitors,
-                      settings: settings,
-                    );
+                final content = _buildPage(
+                  id: currentId,
+                  visits: visits,
+                  cards: cards,
+                  settings: settings,
+                );
 
                 if (isDesktop) {
                   return Scaffold(
@@ -227,8 +219,6 @@ class _AppShellState extends State<AppShell> {
         );
       },
     );
-  },
-);
   }
 
   Widget _buildSidebar(
@@ -440,7 +430,6 @@ class _AppShellState extends State<AppShell> {
     required String id,
     required List<Visit> visits,
     required List<VisitorCard> cards,
-    required List<VisitorProfile> visitors,
     required PosSettings settings,
   }) {
     return switch (id) {
@@ -449,23 +438,20 @@ class _AppShellState extends State<AppShell> {
           currentUser: widget.currentUser,
           cards: cards,
           recentVisits: visits,
-          visitors: visitors,
           onSaved: () => setState(() => _selectedId = 'dashboard'),
         ),
       'visitors' => VisitorsScreen(
           services: widget.services,
           currentUser: widget.currentUser,
-          visitors: visitors,
         ),
       'history' => HistoryScreen(
           services: widget.services,
           currentUser: widget.currentUser,
-          visits: visits,
           settings: settings,
         ),
       'reports' => ReportScreen(
+          services: widget.services,
           currentUser: widget.currentUser,
-          visits: visits,
           settings: settings,
         ),
       'cards' => VisitorCardsScreen(
