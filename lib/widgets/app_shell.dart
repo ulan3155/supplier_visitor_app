@@ -10,10 +10,12 @@ import '../features/dashboard/dashboard_screen.dart';
 import '../features/history/history_screen.dart';
 import '../features/reports/report_screen.dart';
 import '../features/users/staff_management_screen.dart';
+import '../features/visitors/visitors_screen.dart';
 import '../models/app_user.dart';
 import '../models/pos_settings.dart';
 import '../models/visit.dart';
 import '../models/visitor_card.dart';
+import '../models/visitor_profile.dart';
 
 class _NavItem {
   const _NavItem({
@@ -54,6 +56,11 @@ class _AppShellState extends State<AppShell> {
           id: 'checkin',
           label: 'Check-in',
           icon: LucideIcons.plusCircle,
+        ),
+        const _NavItem(
+          id: 'visitors',
+          label: 'Visitor',
+          icon: LucideIcons.users,
         ),
         const _NavItem(
           id: 'history',
@@ -103,12 +110,19 @@ class _AppShellState extends State<AppShell> {
                 final visits = visitsSnap.data ?? const <Visit>[];
                 final activeCount = visits.where((v) => v.isActive).length;
 
-                final content = _buildPage(
-                  id: currentId,
-                  visits: visits,
-                  cards: cards,
-                  settings: settings,
-                );
+                return StreamBuilder<List<VisitorProfile>>(
+                  stream: widget.services.visitorRepository.watchVisitors(),
+                  builder: (context, visitorsSnap) {
+                    final visitors =
+                        visitorsSnap.data ?? const <VisitorProfile>[];
+
+                    final content = _buildPage(
+                      id: currentId,
+                      visits: visits,
+                      cards: cards,
+                      visitors: visitors,
+                      settings: settings,
+                    );
 
                 if (isDesktop) {
                   return Scaffold(
@@ -153,6 +167,12 @@ class _AppShellState extends State<AppShell> {
                       ],
                     ),
                     actions: [
+                      IconButton(
+                        onPressed: () =>
+                            setState(() => _selectedId = 'cards'),
+                        icon: const Icon(LucideIcons.qrCode, size: 18),
+                        tooltip: 'Master Kartu QR',
+                      ),
                       if (widget.currentUser.isAdmin)
                         IconButton(
                           onPressed: () =>
@@ -207,6 +227,8 @@ class _AppShellState extends State<AppShell> {
         );
       },
     );
+  },
+);
   }
 
   Widget _buildSidebar(
@@ -418,6 +440,7 @@ class _AppShellState extends State<AppShell> {
     required String id,
     required List<Visit> visits,
     required List<VisitorCard> cards,
+    required List<VisitorProfile> visitors,
     required PosSettings settings,
   }) {
     return switch (id) {
@@ -426,7 +449,13 @@ class _AppShellState extends State<AppShell> {
           currentUser: widget.currentUser,
           cards: cards,
           recentVisits: visits,
+          visitors: visitors,
           onSaved: () => setState(() => _selectedId = 'dashboard'),
+        ),
+      'visitors' => VisitorsScreen(
+          services: widget.services,
+          currentUser: widget.currentUser,
+          visitors: visitors,
         ),
       'history' => HistoryScreen(
           services: widget.services,

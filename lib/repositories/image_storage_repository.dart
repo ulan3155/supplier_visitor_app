@@ -6,7 +6,11 @@ import '../core/config/app_config.dart';
 
 enum EvidenceType {
   ktp('ktp', 'Foto KTP Jaminan'),
-  kendaraan('kendaraan', 'Foto Kendaraan / Tamu');
+  kendaraan('kendaraan', 'Foto Kendaraan / Tamu'),
+  ktpJangkaPanjang('ktp_long_term', 'Foto KTP (Jangka Panjang)'),
+  wajahJangkaPanjang('wajah_long_term', 'Foto Wajah (Jangka Panjang)'),
+  platJangkaPendek('plat_short_term', 'Foto Plat Nomor (Terbaru)'),
+  kendaraanJangkaPendek('kendaraan_short_term', 'Foto Kendaraan (Terbaru)');
 
   const EvidenceType(this.fileName, this.label);
   final String fileName;
@@ -18,6 +22,12 @@ abstract class ImageStorageRepository {
 
   Future<String> uploadEvidence({
     required String visitId,
+    required EvidenceType type,
+    required Uint8List rawBytes,
+  });
+
+  Future<String> uploadVisitorPhoto({
+    required String visitorId,
     required EvidenceType type,
     required Uint8List rawBytes,
   });
@@ -43,9 +53,30 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
     required EvidenceType type,
     required Uint8List rawBytes,
   }) async {
-    final compressed = await _compressBytes(rawBytes);
-    final objectPath = 'kunjungan/$visitId/${type.fileName}.jpg';
+    return _uploadToBucket(
+      objectPath: 'kunjungan/$visitId/${type.fileName}.jpg',
+      rawBytes: rawBytes,
+    );
+  }
 
+  @override
+  Future<String> uploadVisitorPhoto({
+    required String visitorId,
+    required EvidenceType type,
+    required Uint8List rawBytes,
+  }) async {
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    return _uploadToBucket(
+      objectPath: 'visitors/$visitorId/${type.fileName}_$ts.jpg',
+      rawBytes: rawBytes,
+    );
+  }
+
+  Future<String> _uploadToBucket({
+    required String objectPath,
+    required Uint8List rawBytes,
+  }) async {
+    final compressed = await _compressBytes(rawBytes);
     await _client.storage.from(AppConfig.supabaseEvidenceBucket).uploadBinary(
           objectPath,
           compressed,
@@ -100,7 +131,27 @@ class LocalPreviewStorageRepository implements ImageStorageRepository {
     required EvidenceType type,
     required Uint8List rawBytes,
   }) async {
-    Uint8List bytes = rawBytes;
+    return _saveLocal(
+      'local://kunjungan/$visitId/${type.fileName}.jpg',
+      rawBytes,
+    );
+  }
+
+  @override
+  Future<String> uploadVisitorPhoto({
+    required String visitorId,
+    required EvidenceType type,
+    required Uint8List rawBytes,
+  }) async {
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    return _saveLocal(
+      'local://visitors/$visitorId/${type.fileName}_$ts.jpg',
+      rawBytes,
+    );
+  }
+
+  Future<String> _saveLocal(String localPath, Uint8List rawBytes) async {
+    var bytes = rawBytes;
     try {
       final compressed = await FlutterImageCompress.compressWithList(
         rawBytes,
@@ -115,7 +166,6 @@ class LocalPreviewStorageRepository implements ImageStorageRepository {
     } catch (_) {
       // Fallback to raw bytes if platform codec is unavailable (e.g. unit tests).
     }
-    final localPath = 'local://kunjungan/$visitId/${type.fileName}.jpg';
     _memoryStore[localPath] = bytes;
     return localPath;
   }

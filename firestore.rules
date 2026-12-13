@@ -59,6 +59,33 @@ rules_version = '2';
 //   - updatedAt: timestamp (required)
 //   - updatedBy: string (required, == auth.uid)
 //
+// Collection: visitors
+// Document ID: {visitorId} (Master Data Visitor / Pengunjung)
+// Fields:
+//   - fullName: string (required, 1..120 chars; admin-only mutable)
+//   - nik: string (required, 6..32 chars; admin-only mutable)
+//   - companyName: string (required, 1..150 chars; admin-only mutable)
+//   - activePhone: string (required, 6..30 chars)
+//   - address: string (required key, 0..300 chars; admin-only mutable)
+//   - status: string (required, enum: 'aktif' | 'blacklist' | 'nonaktif'; 'aktif' on security create; admin-only mutable)
+//   - isVerified: bool (required; false on security create; admin-only mutable)
+//   - vehicleType: string (required key, 0..40 chars)
+//   - vehicleBrandModel: string (required key, 0..80 chars)
+//   - vehiclePlate: string (required key, 0..30 chars)
+//   - knownPlates: list (required key, max 20 items)
+//   - ktpLongTermPhotoPath: string | null (required key, max 300 chars, no path traversal; admin-only mutable)
+//   - faceLongTermPhotoPath: string | null (required key, max 300 chars, no path traversal; admin-only mutable)
+//   - plateShortTermPhotoPath: string | null (required key, max 300 chars, no path traversal)
+//   - vehicleShortTermPhotoPath: string | null (required key, max 300 chars, no path traversal)
+//   - shortTermUpdatedAt: timestamp | null (required key)
+//   - visitCount: number (required, >= 0)
+//   - lastVisitAt: timestamp | null (required key)
+//   - notes: string (required key, 0..500 chars)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//   - createdByUid: string (required, immutable, 1..128 chars, == auth.uid on create)
+//   - updatedByUid: string (required, 1..128 chars, == auth.uid)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -259,6 +286,62 @@ service cloud.firestore {
         data.updatedBy == request.auth.uid;
     }
 
+    function isValidVisitorProfile(data) {
+      let allowedFields = [
+        'fullName',
+        'nik',
+        'companyName',
+        'activePhone',
+        'address',
+        'status',
+        'isVerified',
+        'vehicleType',
+        'vehicleBrandModel',
+        'vehiclePlate',
+        'knownPlates',
+        'ktpLongTermPhotoPath',
+        'faceLongTermPhotoPath',
+        'plateShortTermPhotoPath',
+        'vehicleShortTermPhotoPath',
+        'shortTermUpdatedAt',
+        'visitCount',
+        'lastVisitAt',
+        'notes',
+        'createdAt',
+        'updatedAt',
+        'createdByUid',
+        'updatedByUid'
+      ];
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, allowedFields) &&
+        isValidString(data.fullName, 1, 120) &&
+        isValidString(data.nik, 6, 32) &&
+        isValidString(data.companyName, 1, 150) &&
+        isValidString(data.activePhone, 6, 30) &&
+        isValidString(data.address, 0, 300) &&
+        data.status in ['aktif', 'blacklist', 'nonaktif'] &&
+        data.isVerified is bool &&
+        isValidString(data.vehicleType, 0, 40) &&
+        isValidString(data.vehicleBrandModel, 0, 80) &&
+        isValidString(data.vehiclePlate, 0, 30) &&
+        data.knownPlates is list &&
+        data.knownPlates.size() <= 20 &&
+        isValidNullablePhotoPath(data.ktpLongTermPhotoPath, 300) &&
+        isValidNullablePhotoPath(data.faceLongTermPhotoPath, 300) &&
+        isValidNullablePhotoPath(data.plateShortTermPhotoPath, 300) &&
+        isValidNullablePhotoPath(data.vehicleShortTermPhotoPath, 300) &&
+        (data.shortTermUpdatedAt == null || data.shortTermUpdatedAt is timestamp) &&
+        data.visitCount is number &&
+        data.visitCount >= 0 &&
+        (data.lastVisitAt == null || data.lastVisitAt is timestamp) &&
+        isValidString(data.notes, 0, 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        isValidString(data.createdByUid, 1, 128) &&
+        isValidString(data.updatedByUid, 1, 128) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -402,7 +485,46 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 5. Default Deny Catch-All
+    // 5. Master Data Visitor / Pengunjung (visitors)
+    match /visitors/{visitorId} {
+      allow read: if isActiveUser();
+
+      allow create: if isActiveUser() &&
+        isValidVisitorProfile(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.updatedByUid == request.auth.uid &&
+        (isAdmin() ||
+          (request.resource.data.status == 'aktif' &&
+            request.resource.data.isVerified == false));
+
+      allow update: if isValidVisitorProfile(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt', 'createdByUid']) &&
+        request.resource.data.updatedByUid == request.auth.uid && (
+        // Admin may update any mutable field
+        isAdmin() ||
+        // Active security officer may only update short-term & operational fields
+        (isActiveUser() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'activePhone',
+            'vehicleType',
+            'vehicleBrandModel',
+            'vehiclePlate',
+            'knownPlates',
+            'plateShortTermPhotoPath',
+            'vehicleShortTermPhotoPath',
+            'shortTermUpdatedAt',
+            'visitCount',
+            'lastVisitAt',
+            'notes',
+            'updatedAt',
+            'updatedByUid'
+          ]))
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // 6. Default Deny Catch-All
     match /{document=**} {
       allow read, write: if false;
     }

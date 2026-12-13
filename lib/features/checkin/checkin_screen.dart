@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../models/app_user.dart';
 import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
+import '../../models/visitor_profile.dart';
 import '../../repositories/image_storage_repository.dart';
 import '../../widgets/qr_scanner_dialog.dart';
 import '../../widgets/visitor_card_badge.dart';
@@ -23,6 +24,7 @@ class CheckInScreen extends StatefulWidget {
     required this.currentUser,
     required this.cards,
     required this.recentVisits,
+    required this.visitors,
     required this.onSaved,
   });
 
@@ -30,6 +32,7 @@ class CheckInScreen extends StatefulWidget {
   final AppUser currentUser;
   final List<VisitorCard> cards;
   final List<Visit> recentVisits;
+  final List<VisitorProfile> visitors;
   final VoidCallback onSaved;
 
   @override
@@ -57,6 +60,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   bool _ktpGuaranteed = false;
   String? _selectedCardId;
+  VisitorProfile? _linkedVisitor;
   bool _submitting = false;
   VisitValidationResult? _validation;
 
@@ -178,6 +182,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
             ktpPath = uploaded;
           case EvidenceType.kendaraan:
             vehiclePath = uploaded;
+          case EvidenceType.ktpJangkaPanjang:
+          case EvidenceType.wajahJangkaPanjang:
+          case EvidenceType.platJangkaPendek:
+          case EvidenceType.kendaraanJangkaPendek:
+            break;
         }
       }
 
@@ -201,6 +210,16 @@ class _CheckInScreenState extends State<CheckInScreen> {
         officer: widget.currentUser,
         forcedVisitId: visitId,
       );
+
+      if (_linkedVisitor != null) {
+        await widget.services.visitorRepository.recordVisitCheckIn(
+          visitor: _linkedVisitor!,
+          actor: widget.currentUser,
+          activePhone: _phoneCtrl.text,
+          vehiclePlate: _vehiclePlateCtrl.text,
+          vehiclePhotoPath: vehiclePath,
+        );
+      }
 
       if (!mounted) return;
       _resetForm();
@@ -238,8 +257,21 @@ class _CheckInScreenState extends State<CheckInScreen> {
     setState(() {
       _ktpGuaranteed = false;
       _selectedCardId = null;
+      _linkedVisitor = null;
       _pendingPhotos.clear();
       _validation = null;
+    });
+  }
+
+  void _applyVisitorProfile(VisitorProfile v) {
+    setState(() {
+      _linkedVisitor = v;
+      _visitorNameCtrl.text = v.fullName;
+      _companyNameCtrl.text = v.companyName;
+      _phoneCtrl.text = v.activePhone;
+      if (v.vehiclePlate.isNotEmpty) {
+        _vehiclePlateCtrl.text = v.vehiclePlate;
+      }
     });
   }
 
@@ -303,6 +335,54 @@ class _CheckInScreenState extends State<CheckInScreen> {
                       Expanded(
                         child: Text(
                           _validation!.summaryMessage ?? 'Data belum lengkap',
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: p.danger,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              if (widget.visitors.isNotEmpty) ...[
+                Text('Pilih dari Data Visitor', style: textTheme.labelMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: widget.visitors.take(6).map((v) {
+                    return ActionChip(
+                      label: Text(
+                        v.isBlacklisted
+                            ? '${v.fullName} (BLACKLIST)'
+                            : '${v.fullName} · ${v.companyName}',
+                      ),
+                      onPressed: () => _applyVisitorProfile(v),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              if (_linkedVisitor != null && _linkedVisitor!.isBlacklisted) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: p.dangerTint,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+                    border: Border.all(color: p.danger.withValues(alpha: 0.45)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.shieldAlert, size: 18, color: p.danger),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Peringatan: ${_linkedVisitor!.fullName} berstatus BLACKLIST oleh Admin / Supervisor.',
                           style: textTheme.bodyMedium?.copyWith(
                             color: p.danger,
                             fontWeight: FontWeight.w500,
@@ -541,7 +621,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 child: Wrap(
                   spacing: 12,
                   runSpacing: 12,
-                  children: EvidenceType.values.map((type) {
+                  children: const [
+                    EvidenceType.ktp,
+                    EvidenceType.kendaraan,
+                  ].map((type) {
                     final bytes = _pendingPhotos[type];
                     return InkWell(
                       onTap: () => _pickPhoto(type),
