@@ -1,11 +1,1 @@
-{
-  "auth": {
-    "providers": {
-      "emailPassword": true
-    }
-  },
-  "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
-  }
-}
+{"auth":{"providers":{"emailPassword":true}},"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"},"flutter":{"platforms":{"android":{"default":{"projectId":"supplier-visitor-app","appId":"1:96919314798:android:f15d394de998da2bf1617f","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"supplier-visitor-app","configurations":{"android":"1:96919314798:android:f15d394de998da2bf1617f","web":"1:96919314798:web:13ebec9f6dcb1b7ef1617f"}}}}}}
