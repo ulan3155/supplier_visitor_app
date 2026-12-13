@@ -27,16 +27,19 @@ rules_version = '2';
 // Collection: kunjungan
 // Document ID: {visitId}
 // Fields:
+//   - visitCategory: string (required, enum: 'reguler' | 'instansi' | 'darurat')
+//   - personCount: number (required, 1..500)
+//   - officialLetterNumber: string (required key, 0..100 chars)
 //   - visitorName: string (required, 1..120 chars)
 //   - companyName: string (required, 1..150 chars)
-//   - phoneNumber: string (required, 6..30 chars)
+//   - phoneNumber: string (required; 6..30 chars for 'reguler', 0..30 chars for 'instansi' | 'darurat')
 //   - visitPurpose: string (required, 1..200 chars)
 //   - hostTarget: string (required key, 0..120 chars)
-//   - ktpGuaranteed: bool (required; must be true on create)
+//   - ktpGuaranteed: bool (required; must be true for 'reguler', bool for 'instansi' | 'darurat')
 //   - guaranteedIdType: string (required, enum: 'ktp' | 'sim' | 'paspor' | 'kitas' | 'idCard' | 'kartuPelajar' | 'lainnya')
 //   - guaranteedIdTypeOther: string (required key, 0..60 chars)
-//   - visitorCardId: string (required, 1..60 chars)
-//   - visitorCardNumber: string (required, 2..30 chars)
+//   - visitorCardId: string (required key; 1..60 chars for 'reguler'; '' or paired 1..60 chars for 'instansi' | 'darurat')
+//   - visitorCardNumber: string (required key; 2..30 chars for 'reguler'; '' or paired 2..30 chars for 'instansi' | 'darurat')
 //   - checkInAt: timestamp (required, immutable)
 //   - checkOutAt: timestamp | null (required key; null when 'dipinjam', timestamp when 'selesai')
 //   - status: string (required, enum: 'dipinjam' | 'selesai')
@@ -48,8 +51,8 @@ rules_version = '2';
 //   - notes: string (required key, 0..500 chars)
 //   - ktpPhotoPath: string | null (required key, max 300 chars, no path traversal)
 //   - vehiclePhotoPath: string | null (required key, max 300 chars, no path traversal)
-//   - ktpReturned: bool (required; false when 'dipinjam', true when 'selesai')
-//   - cardReturned: bool (required; false when 'dipinjam', true when 'selesai')
+//   - ktpReturned: bool (required; false when 'dipinjam', == ktpGuaranteed when 'selesai')
+//   - cardReturned: bool (required; false when 'dipinjam', == (visitorCardId.size() > 0) when 'selesai')
 //   - updatedAt: timestamp (required)
 //
 // Collection: settings
@@ -166,6 +169,10 @@ service cloud.firestore {
         value in ['ktp', 'sim', 'paspor', 'kitas', 'idCard', 'kartuPelajar', 'lainnya'];
     }
 
+    function isValidVisitCategory(value) {
+      return value is string && value in ['reguler', 'instansi', 'darurat'];
+    }
+
     // ===============================================================
     // Domain Validators (Called in BOTH create and update rules)
     // ===============================================================
@@ -215,6 +222,9 @@ service cloud.firestore {
 
     function isValidVisit(data) {
       let allowedFields = [
+        'visitCategory',
+        'personCount',
+        'officialLetterNumber',
         'visitorName',
         'companyName',
         'phoneNumber',
@@ -242,16 +252,32 @@ service cloud.firestore {
       ];
       return hasOnlyAllowedFields(data, allowedFields) &&
         hasRequiredFields(data, allowedFields) &&
+        isValidVisitCategory(data.visitCategory) &&
+        data.personCount is number &&
+        data.personCount >= 1 &&
+        data.personCount <= 500 &&
+        isValidString(data.officialLetterNumber, 0, 100) &&
         isValidString(data.visitorName, 1, 120) &&
         isValidString(data.companyName, 1, 150) &&
-        isValidString(data.phoneNumber, 6, 30) &&
         isValidString(data.visitPurpose, 1, 200) &&
         isValidString(data.hostTarget, 0, 120) &&
-        data.ktpGuaranteed is bool &&
         isValidIdType(data.guaranteedIdType) &&
         isValidString(data.guaranteedIdTypeOther, 0, 60) &&
-        isValidString(data.visitorCardId, 1, 60) &&
-        isValidString(data.visitorCardNumber, 2, 30) &&
+        (
+          (data.visitCategory == 'reguler' &&
+            isValidString(data.phoneNumber, 6, 30) &&
+            data.ktpGuaranteed == true &&
+            isValidString(data.visitorCardId, 1, 60) &&
+            isValidString(data.visitorCardNumber, 2, 30)) ||
+          (data.visitCategory in ['instansi', 'darurat'] &&
+            isValidString(data.phoneNumber, 0, 30) &&
+            data.ktpGuaranteed is bool &&
+            (
+              (data.visitorCardId == '' && data.visitorCardNumber == '') ||
+              (isValidString(data.visitorCardId, 1, 60) &&
+                isValidString(data.visitorCardNumber, 2, 30))
+            ))
+        ) &&
         data.checkInAt is timestamp &&
         data.status in ['dipinjam', 'selesai'] &&
         isValidString(data.checkInOfficerId, 1, 128) &&
@@ -274,8 +300,8 @@ service cloud.firestore {
             data.checkOutAt is timestamp &&
             isValidString(data.checkOutOfficerId, 1, 128) &&
             isValidString(data.checkOutOfficerName, 1, 100) &&
-            data.ktpReturned == true &&
-            data.cardReturned == true)
+            data.ktpReturned == data.ktpGuaranteed &&
+            data.cardReturned == (data.visitorCardId.size() > 0))
         );
     }
 
@@ -452,7 +478,6 @@ service cloud.firestore {
       allow create: if isActiveUser() &&
         isValidVisit(request.resource.data) &&
         request.resource.data.status == 'dipinjam' &&
-        request.resource.data.ktpGuaranteed == true &&
         request.resource.data.ktpReturned == false &&
         request.resource.data.cardReturned == false &&
         request.resource.data.checkOutAt == null &&
@@ -478,8 +503,8 @@ service cloud.firestore {
           request.resource.data.checkOutAt is timestamp &&
           request.resource.data.checkOutOfficerId == request.auth.uid &&
           isValidString(request.resource.data.checkOutOfficerName, 1, 100) &&
-          request.resource.data.ktpReturned == true &&
-          request.resource.data.cardReturned == true) ||
+          request.resource.data.ktpReturned == resource.data.ktpGuaranteed &&
+          request.resource.data.cardReturned == (resource.data.visitorCardId.size() > 0)) ||
         // Admin data correction (checkInAt & checkInOfficerId remain immutable)
         isAdmin()
       );

@@ -10,14 +10,15 @@ import '../models/visitor_card.dart';
 abstract class VisitRepository {
   Stream<List<Visit>> watchVisits();
 
-  /// Atomically registers a check-in visit and locks the selected VISITOR card.
+  /// Registers a check-in visit. If a VISITOR card is selected, locks it atomically.
+  /// For `instansi` or `darurat`, card and ID collateral may be omitted.
   Future<Visit> checkIn({
     required VisitDraft draft,
     required AppUser officer,
     String? forcedVisitId,
   });
 
-  /// Atomically marks an active visit as completed (`selesai`) and frees the card.
+  /// Atomically marks an active visit as completed (`selesai`) and frees any assigned card.
   Future<void> checkOut({
     required Visit visit,
     required AppUser officer,
@@ -76,6 +77,51 @@ class FirestoreVisitRepository implements VisitRepository {
     final visitRef = forcedVisitId != null
         ? _visitsRef.doc(forcedVisitId)
         : _visitsRef.doc();
+    final hasCard = draft.visitorCardId.trim().isNotEmpty;
+    final resolvedName = draft.visitorName.trim().isNotEmpty
+        ? draft.visitorName.trim()
+        : (draft.visitCategory == VisitCategory.darurat
+            ? 'Tim ${draft.companyName.trim()}'
+            : 'Perwakilan ${draft.companyName.trim()}');
+
+    if (!hasCard) {
+      final now = DateTime.now();
+      final visit = Visit(
+        id: visitRef.id,
+        visitCategory: draft.visitCategory,
+        personCount: draft.personCount.clamp(1, 500),
+        officialLetterNumber: draft.officialLetterNumber.trim(),
+        visitorName: resolvedName,
+        companyName: draft.companyName.trim(),
+        phoneNumber: draft.phoneNumber.trim(),
+        visitPurpose: draft.visitPurpose.trim(),
+        hostTarget: draft.hostTarget.trim(),
+        guaranteedIdType: draft.guaranteedIdType,
+        guaranteedIdTypeOther: draft.guaranteedIdType == IdentityType.lainnya
+            ? draft.guaranteedIdTypeOther.trim()
+            : '',
+        ktpGuaranteed: draft.ktpGuaranteed,
+        visitorCardId: '',
+        visitorCardNumber: '',
+        checkInAt: now,
+        checkOutAt: null,
+        status: VisitStatus.dipinjam,
+        checkInOfficerId: officer.uid,
+        checkInOfficerName: officer.name,
+        checkOutOfficerId: null,
+        checkOutOfficerName: null,
+        vehiclePlate: draft.vehiclePlate.trim().toUpperCase(),
+        notes: draft.notes.trim(),
+        ktpPhotoPath: draft.ktpPhotoPath,
+        vehiclePhotoPath: draft.vehiclePhotoPath,
+        ktpReturned: false,
+        cardReturned: false,
+        updatedAt: now,
+      );
+      await visitRef.set(visit.toFirestore());
+      return visit;
+    }
+
     final cardRef = _cardsRef.doc(draft.visitorCardId);
 
     return _firestore.runTransaction<Visit>((tx) async {
@@ -93,7 +139,10 @@ class FirestoreVisitRepository implements VisitRepository {
       final now = DateTime.now();
       final visit = Visit(
         id: visitRef.id,
-        visitorName: draft.visitorName.trim(),
+        visitCategory: draft.visitCategory,
+        personCount: draft.personCount.clamp(1, 500),
+        officialLetterNumber: draft.officialLetterNumber.trim(),
+        visitorName: resolvedName,
         companyName: draft.companyName.trim(),
         phoneNumber: draft.phoneNumber.trim(),
         visitPurpose: draft.visitPurpose.trim(),
@@ -138,7 +187,8 @@ class FirestoreVisitRepository implements VisitRepository {
     required AppUser officer,
   }) async {
     final visitRef = _visitsRef.doc(visit.id);
-    final cardRef = _cardsRef.doc(visit.visitorCardId);
+    final hasCard = visit.hasVisitorCard;
+    final cardRef = hasCard ? _cardsRef.doc(visit.visitorCardId) : null;
 
     await _firestore.runTransaction((tx) async {
       final visitSnap = await tx.get(visitRef);
@@ -150,7 +200,10 @@ class FirestoreVisitRepository implements VisitRepository {
         throw Exception('Kunjungan ini sudah berstatus Selesai');
       }
 
-      final cardSnap = await tx.get(cardRef);
+      DocumentSnapshot<Map<String, dynamic>>? cardSnap;
+      if (cardRef != null) {
+        cardSnap = await tx.get(cardRef);
+      }
       final now = DateTime.now();
 
       tx.update(visitRef, {
@@ -158,12 +211,12 @@ class FirestoreVisitRepository implements VisitRepository {
         'checkOutAt': Timestamp.fromDate(now),
         'checkOutOfficerId': officer.uid,
         'checkOutOfficerName': officer.name,
-        'ktpReturned': true,
-        'cardReturned': true,
+        'ktpReturned': current.ktpGuaranteed,
+        'cardReturned': current.hasVisitorCard,
         'updatedAt': Timestamp.fromDate(now),
       });
 
-      if (cardSnap.exists) {
+      if (cardRef != null && cardSnap != null && cardSnap.exists) {
         tx.update(cardRef, {
           'status': VisitorCardStatus.tersedia.value,
           'activeVisitId': null,
@@ -227,13 +280,14 @@ class FirestoreVisitRepository implements VisitRepository {
   @override
   Future<void> deleteVisitByAdmin(Visit visit) async {
     final visitRef = _visitsRef.doc(visit.id);
-    final cardRef = _cardsRef.doc(visit.visitorCardId);
+    final hasCard = visit.hasVisitorCard;
+    final cardRef = hasCard ? _cardsRef.doc(visit.visitorCardId) : null;
 
     await _firestore.runTransaction((tx) async {
       final visitSnap = await tx.get(visitRef);
       if (!visitSnap.exists) return;
       final current = Visit.fromFirestore(visitSnap);
-      if (current.isActive) {
+      if (current.isActive && cardRef != null) {
         final cardSnap = await tx.get(cardRef);
         if (cardSnap.exists) {
           tx.update(cardRef, {
@@ -275,10 +329,19 @@ class SupabaseVisitRepository implements VisitRepository {
       throw Exception(validation.summaryMessage ?? 'Data belum lengkap');
     }
 
+    final resolvedName = draft.visitorName.trim().isNotEmpty
+        ? draft.visitorName.trim()
+        : (draft.visitCategory == VisitCategory.darurat
+            ? 'Tim ${draft.companyName.trim()}'
+            : 'Perwakilan ${draft.companyName.trim()}');
+
     final res = await _client.rpc(
       'checkin_visitor_visit',
       params: {
-        'p_visitor_name': draft.visitorName.trim(),
+        'p_visit_category': draft.visitCategory.value,
+        'p_person_count': draft.personCount.clamp(1, 500),
+        'p_official_letter_number': draft.officialLetterNumber.trim(),
+        'p_visitor_name': resolvedName,
         'p_company_name': draft.companyName.trim(),
         'p_phone_number': draft.phoneNumber.trim(),
         'p_visit_purpose': draft.visitPurpose.trim(),
@@ -289,7 +352,9 @@ class SupabaseVisitRepository implements VisitRepository {
                 ? draft.guaranteedIdTypeOther.trim()
                 : '',
         'p_ktp_guaranteed': draft.ktpGuaranteed,
-        'p_visitor_card_id': draft.visitorCardId,
+        'p_visitor_card_id': draft.visitorCardId.trim().isEmpty
+            ? null
+            : draft.visitorCardId.trim(),
         'p_check_in_officer_id': officer.uid,
         'p_check_in_officer_name': officer.name,
         'p_vehicle_plate': draft.vehiclePlate.trim().toUpperCase(),
@@ -355,7 +420,7 @@ class SupabaseVisitRepository implements VisitRepository {
 
   @override
   Future<void> deleteVisitByAdmin(Visit visit) async {
-    if (visit.isActive) {
+    if (visit.isActive && visit.hasVisitorCard) {
       await _client.from('kartu_visitor').update({
         'status': 'tersedia',
         'active_visit_id': null,

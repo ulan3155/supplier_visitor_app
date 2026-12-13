@@ -26,7 +26,11 @@ class ActiveVisitCard extends StatelessWidget {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
     final isOverstay = visit.isOverstay(overstayHours);
+    final isDarurat = visit.visitCategory == VisitCategory.darurat;
     final elapsed = DateFormatters.duration(visit.elapsedDuration());
+    final badgeTone = (isOverstay || isDarurat)
+        ? BadgeTone.overstay
+        : (visit.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
 
     return InkWell(
       onTap: onTapDetail,
@@ -37,7 +41,9 @@ class ActiveVisitCard extends StatelessWidget {
           color: p.surface,
           borderRadius: BorderRadius.circular(AppTheme.radiusCard),
           border: Border.all(
-            color: isOverstay ? p.danger.withValues(alpha: 0.45) : p.border,
+            color: (isOverstay || isDarurat)
+                ? p.danger.withValues(alpha: 0.45)
+                : p.border,
           ),
         ),
         child: Column(
@@ -46,8 +52,8 @@ class ActiveVisitCard extends StatelessWidget {
             Row(
               children: [
                 VisitorCardBadge(
-                  cardNumber: visit.visitorCardNumber,
-                  tone: isOverstay ? BadgeTone.overstay : BadgeTone.active,
+                  cardNumber: visit.displayCardTag,
+                  tone: badgeTone,
                   large: true,
                 ),
                 const Spacer(),
@@ -86,7 +92,11 @@ class ActiveVisitCard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '${visit.companyName} · ${visit.phoneNumber}',
+              [
+                visit.companyName,
+                if (visit.personCount > 1) '${visit.personCount} orang',
+                if (visit.phoneNumber.isNotEmpty) visit.phoneNumber,
+              ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: textTheme.bodySmall,
@@ -146,11 +156,17 @@ class ActiveVisitCard extends StatelessWidget {
             const SizedBox(height: 16),
             Row(
               children: [
-                Icon(LucideIcons.idCard, size: 15, color: p.textMuted),
+                Icon(
+                  visit.ktpGuaranteed ? LucideIcons.idCard : LucideIcons.shield,
+                  size: 15,
+                  color: p.textMuted,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Jaminan ${visit.guaranteedIdLabel} · ${visit.checkInOfficerName}',
+                    visit.ktpGuaranteed
+                        ? 'Jaminan ${visit.guaranteedIdLabel} · ${visit.checkInOfficerName}'
+                        : '${visit.visitCategory.label} · ${visit.checkInOfficerName}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelSmall,

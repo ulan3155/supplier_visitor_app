@@ -78,6 +78,49 @@ void main() {
       expect(IdentityType.paspor.displayLabel(), 'Paspor');
       expect(IdentityType.lainnya.displayLabel('KTA TNI'), 'KTA TNI');
     });
+
+    test('allows instansi and darurat visits without ID collateral or VISITOR card', () {
+      const policeEmergency = VisitDraft(
+        visitCategory: VisitCategory.darurat,
+        personCount: 5,
+        officialLetterNumber: 'SPRIN/12/XII/2026',
+        visitorName: '',
+        companyName: 'Polres Metro',
+        phoneNumber: '',
+        visitPurpose: 'Operasi / Pemeriksaan Surat Perintah',
+        ktpGuaranteed: false,
+        visitorCardId: '',
+        visitorCardNumber: '',
+      );
+      expect(VisitValidator.validateDraft(policeEmergency).isValid, isTrue);
+
+      const localOfficial = VisitDraft(
+        visitCategory: VisitCategory.instansi,
+        personCount: 2,
+        visitorName: 'Bpk. RT 04',
+        companyName: 'Kelurahan Sukamaju',
+        phoneNumber: '',
+        visitPurpose: 'Koordinasi keamanan lingkungan',
+        ktpGuaranteed: false,
+        visitorCardId: '',
+        visitorCardNumber: '',
+      );
+      expect(VisitValidator.validateDraft(localOfficial).isValid, isTrue);
+
+      const missingCompany = VisitDraft(
+        visitCategory: VisitCategory.darurat,
+        visitorName: '',
+        companyName: '',
+        phoneNumber: '',
+        visitPurpose: '',
+        ktpGuaranteed: false,
+        visitorCardId: '',
+        visitorCardNumber: '',
+      );
+      final invalidRes = VisitValidator.validateDraft(missingCompany);
+      expect(invalidRes.isValid, isFalse);
+      expect(invalidRes.fieldErrors.keys, containsAll(['companyName', 'visitPurpose']));
+    });
   });
 
   group('Overstay detection', () {

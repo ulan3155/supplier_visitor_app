@@ -250,11 +250,12 @@ class VisitDetailSheet extends StatelessWidget {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
     final overstay = visit.isOverstay(overstayHours);
+    final isDarurat = visit.visitCategory == VisitCategory.darurat;
     final tone = !visit.isActive
         ? BadgeTone.completed
-        : overstay
+        : (overstay || isDarurat)
             ? BadgeTone.overstay
-            : BadgeTone.active;
+            : (visit.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
 
     final evidencePaths = <(String, String)>[
       if (visit.ktpPhotoPath != null && visit.ktpPhotoPath!.isNotEmpty)
@@ -275,13 +276,13 @@ class VisitDetailSheet extends StatelessWidget {
               child: Row(
                 children: [
                   VisitorCardBadge(
-                    cardNumber: visit.visitorCardNumber,
+                    cardNumber: visit.displayCardTag,
                     tone: tone,
                     large: true,
                   ),
                   const SizedBox(width: 12),
                   StatusLabel(
-                    label: overstay ? 'Overstay' : visit.status.label,
+                    label: overstay ? 'Overstay' : visit.activeStatusLabel,
                     tone: tone,
                   ),
                   const Spacer(),
@@ -309,6 +310,10 @@ class VisitDetailSheet extends StatelessWidget {
                     ),
                     const SizedBox(height: 20),
                     _infoGrid(context, [
+                      ('Kategori', visit.visitCategory.label),
+                      ('Jumlah orang', '${visit.personCount} orang'),
+                      if (visit.officialLetterNumber.isNotEmpty)
+                        ('No. Surat Tugas', visit.officialLetterNumber),
                       ('Keperluan', visit.visitPurpose),
                       (
                         'Tujuan / menemui',
@@ -319,10 +324,14 @@ class VisitDetailSheet extends StatelessWidget {
                         visit.vehiclePlate.isEmpty ? '-' : visit.vehiclePlate,
                       ),
                       (
-                        'Jaminan ${visit.guaranteedIdLabel}',
-                        visit.ktpReturned
-                            ? 'Sudah dikembalikan'
-                            : 'Ditahan di pos',
+                        visit.ktpGuaranteed
+                            ? 'Jaminan ${visit.guaranteedIdLabel}'
+                            : 'Jaminan identitas',
+                        !visit.ktpGuaranteed
+                            ? 'Tanpa jaminan (${visit.visitCategory.label})'
+                            : (visit.ktpReturned
+                                ? 'Sudah dikembalikan'
+                                : 'Ditahan di pos'),
                       ),
                       ('Durasi', DateFormatters.duration(visit.elapsedDuration())),
                       ('Check-in', DateFormatters.dateTime(visit.checkInAt)),
@@ -395,7 +404,11 @@ class VisitDetailSheet extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: () => _handleCheckOut(context),
                       icon: const Icon(LucideIcons.check, size: 16),
-                      label: const Text('Selesai (Kartu Kembali)'),
+                      label: Text(
+                        visit.hasVisitorCard
+                            ? 'Selesai (Kartu Kembali)'
+                            : 'Tandai Selesai / Keluar',
+                      ),
                     )
                   else
                     OutlinedButton(

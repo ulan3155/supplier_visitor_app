@@ -178,10 +178,18 @@ class PdfReportService {
                 final overstay = v.isOverstay(settings.overstayHours);
                 final statusText = overstay
                     ? 'Overstay'
-                    : v.status.label;
-                final keperluan = v.hostTarget.isEmpty
-                    ? v.visitPurpose
-                    : '${v.visitPurpose}\nTujuan: ${v.hostTarget}';
+                    : v.activeStatusLabel;
+                final keperluan = [
+                  v.visitPurpose,
+                  if (v.hostTarget.isNotEmpty) 'Tujuan: ${v.hostTarget}',
+                  if (v.officialLetterNumber.isNotEmpty)
+                    'Surat: ${v.officialLetterNumber}',
+                ].join('\n');
+                final pengunjung = [
+                  '${v.visitorName}${v.personCount > 1 ? ' (${v.personCount} org)' : ''}',
+                  v.companyName,
+                  if (v.phoneNumber.isNotEmpty) v.phoneNumber,
+                ].join('\n');
                 final petugas = v.checkOutOfficerName != null &&
                         v.checkOutOfficerName!.isNotEmpty &&
                         v.checkOutOfficerName != v.checkInOfficerName
@@ -189,8 +197,8 @@ class PdfReportService {
                     : v.checkInOfficerName;
                 return [
                   '${index + 1}',
-                  v.visitorCardNumber,
-                  '${v.visitorName}\n${v.companyName}\n${v.phoneNumber}',
+                  v.displayCardTag,
+                  pengunjung,
                   keperluan,
                   v.vehiclePlate.isEmpty ? '-' : v.vehiclePlate,
                   '${DateFormatters.dateShort(v.checkInAt)}\n${DateFormatters.time(v.checkInAt)}',

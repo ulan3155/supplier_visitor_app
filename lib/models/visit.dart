@@ -19,6 +19,29 @@ enum VisitStatus {
   }
 }
 
+enum VisitCategory {
+  reguler('Reguler', 'Tamu / Vendor / Kurir'),
+  instansi('Instansi / Setempat', 'RT/RW, Kelurahan, Babinsa, Dinas'),
+  darurat('Aparat / Darurat', 'Operasi Polisi, Damkar, Ambulans');
+
+  const VisitCategory(this.label, this.subtitle);
+
+  final String label;
+  final String subtitle;
+
+  String get value => name;
+
+  bool get requiresCardAndId => this == VisitCategory.reguler;
+
+  static VisitCategory fromString(String? raw) {
+    return switch (raw) {
+      'instansi' => VisitCategory.instansi,
+      'darurat' => VisitCategory.darurat,
+      _ => VisitCategory.reguler,
+    };
+  }
+}
+
 class Visit {
   const Visit({
     required this.id,
@@ -36,6 +59,9 @@ class Visit {
     required this.ktpReturned,
     required this.cardReturned,
     required this.updatedAt,
+    this.visitCategory = VisitCategory.reguler,
+    this.personCount = 1,
+    this.officialLetterNumber = '',
     this.guaranteedIdType = IdentityType.ktp,
     this.guaranteedIdTypeOther = '',
     this.hostTarget = '',
@@ -49,6 +75,9 @@ class Visit {
   });
 
   final String id;
+  final VisitCategory visitCategory;
+  final int personCount;
+  final String officialLetterNumber;
   final String visitorName;
   final String companyName;
   final String phoneNumber;
@@ -77,6 +106,29 @@ class Visit {
   String get guaranteedIdLabel =>
       guaranteedIdType.displayLabel(guaranteedIdTypeOther);
 
+  bool get hasVisitorCard =>
+      visitorCardId.trim().isNotEmpty && visitorCardNumber.trim().isNotEmpty;
+
+  /// Tag shown in the signature monospace badge across cards, tables, and PDF.
+  String get displayCardTag {
+    if (hasVisitorCard) return visitorCardNumber;
+    return switch (visitCategory) {
+      VisitCategory.darurat => 'DARURAT',
+      VisitCategory.instansi => 'INSTANSI',
+      VisitCategory.reguler => 'TANPA KARTU',
+    };
+  }
+
+  String get activeStatusLabel {
+    if (!isActive) return 'Selesai';
+    if (!hasVisitorCard) {
+      return visitCategory == VisitCategory.darurat
+          ? 'Di Lokasi (Darurat)'
+          : 'Di Lokasi';
+    }
+    return 'Dipinjam';
+  }
+
   bool get isActive => status == VisitStatus.dipinjam;
 
   Duration elapsedDuration([DateTime? now]) {
@@ -102,6 +154,10 @@ class Visit {
     final data = doc.data() ?? const <String, dynamic>{};
     return Visit(
       id: doc.id,
+      visitCategory:
+          VisitCategory.fromString(data['visitCategory'] as String?),
+      personCount: (data['personCount'] as num?)?.toInt() ?? 1,
+      officialLetterNumber: (data['officialLetterNumber'] as String?) ?? '',
       visitorName: (data['visitorName'] as String?) ?? '',
       companyName: (data['companyName'] as String?) ?? '',
       phoneNumber: (data['phoneNumber'] as String?) ?? '',
@@ -110,7 +166,7 @@ class Visit {
       guaranteedIdType:
           IdentityType.fromString(data['guaranteedIdType'] as String?),
       guaranteedIdTypeOther: (data['guaranteedIdTypeOther'] as String?) ?? '',
-      ktpGuaranteed: (data['ktpGuaranteed'] as bool?) ?? true,
+      ktpGuaranteed: (data['ktpGuaranteed'] as bool?) ?? false,
       visitorCardId: (data['visitorCardId'] as String?) ?? '',
       visitorCardNumber: (data['visitorCardNumber'] as String?) ?? '',
       checkInAt: _parseDate(data['checkInAt']) ?? DateTime.now(),
@@ -133,6 +189,11 @@ class Visit {
   factory Visit.fromSupabase(Map<String, dynamic> row) {
     return Visit(
       id: row['id'].toString(),
+      visitCategory:
+          VisitCategory.fromString(row['visit_category'] as String?),
+      personCount: (row['person_count'] as num?)?.toInt() ?? 1,
+      officialLetterNumber:
+          (row['official_letter_number'] as String?) ?? '',
       visitorName: (row['visitor_name'] as String?) ?? '',
       companyName: (row['company_name'] as String?) ?? '',
       phoneNumber: (row['phone_number'] as String?) ?? '',
@@ -142,7 +203,7 @@ class Visit {
           IdentityType.fromString(row['guaranteed_id_type'] as String?),
       guaranteedIdTypeOther:
           (row['guaranteed_id_type_other'] as String?) ?? '',
-      ktpGuaranteed: (row['ktp_guaranteed'] as bool?) ?? true,
+      ktpGuaranteed: (row['ktp_guaranteed'] as bool?) ?? false,
       visitorCardId: (row['visitor_card_id'] as String?) ?? '',
       visitorCardNumber: (row['visitor_card_number'] as String?) ?? '',
       checkInAt: _parseDate(row['check_in_at']) ?? DateTime.now(),
@@ -164,6 +225,9 @@ class Visit {
 
   Map<String, dynamic> toFirestore() {
     return {
+      'visitCategory': visitCategory.value,
+      'personCount': personCount,
+      'officialLetterNumber': officialLetterNumber,
       'visitorName': visitorName,
       'companyName': companyName,
       'phoneNumber': phoneNumber,
@@ -210,6 +274,9 @@ class VisitDraft {
     required this.ktpGuaranteed,
     required this.visitorCardId,
     required this.visitorCardNumber,
+    this.visitCategory = VisitCategory.reguler,
+    this.personCount = 1,
+    this.officialLetterNumber = '',
     this.guaranteedIdType = IdentityType.ktp,
     this.guaranteedIdTypeOther = '',
     this.hostTarget = '',
@@ -219,6 +286,9 @@ class VisitDraft {
     this.vehiclePhotoPath,
   });
 
+  final VisitCategory visitCategory;
+  final int personCount;
+  final String officialLetterNumber;
   final String visitorName;
   final String companyName;
   final String phoneNumber;
@@ -247,39 +317,67 @@ class VisitValidationResult {
   final String? summaryMessage;
 }
 
-/// Implements the ASI flowchart decision node `Data lengkap?`.
+/// Validates Check-in drafts with category-aware rules:
+/// - `reguler`: strict ASI check (nama, instansi, HP, keperluan, jaminan ID, kartu VISITOR).
+/// - `instansi` / `darurat`: rapid security log (instansi/kesatuan + keperluan wajib;
+///   jaminan ID, kartu VISITOR, dan no. HP bersifat opsional).
 class VisitValidator {
   const VisitValidator._();
 
   static VisitValidationResult validateDraft(VisitDraft draft) {
     final errors = <String, String>{};
+    final isRegular = draft.visitCategory == VisitCategory.reguler;
 
-    if (draft.visitorName.trim().isEmpty) {
+    if (isRegular && draft.visitorName.trim().isEmpty) {
       errors['visitorName'] = 'Nama pengunjung wajib diisi';
     }
     if (draft.companyName.trim().isEmpty) {
-      errors['companyName'] = 'Instansi / perusahaan wajib diisi';
+      errors['companyName'] = isRegular
+          ? 'Instansi / perusahaan wajib diisi'
+          : 'Nama instansi / kesatuan wajib diisi';
     }
+
     final digits = draft.phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
-    if (digits.length < 8) {
+    if (isRegular && digits.length < 8) {
       errors['phoneNumber'] = 'Nomor HP minimal 8 digit';
+    } else if (!isRegular &&
+        draft.phoneNumber.trim().isNotEmpty &&
+        digits.length < 6) {
+      errors['phoneNumber'] = 'Nomor kontak minimal 6 digit jika diisi';
     }
+
     if (draft.visitPurpose.trim().isEmpty) {
-      errors['visitPurpose'] = 'Keperluan kunjungan wajib diisi';
+      errors['visitPurpose'] = draft.visitCategory == VisitCategory.darurat
+          ? 'Keterangan kejadian / operasi wajib diisi'
+          : 'Keperluan kunjungan wajib diisi';
     }
-    if (draft.guaranteedIdType == IdentityType.lainnya &&
+
+    if (draft.personCount < 1 || draft.personCount > 500) {
+      errors['personCount'] = 'Jumlah orang harus antara 1 sampai 500';
+    }
+
+    if (draft.ktpGuaranteed &&
+        draft.guaranteedIdType == IdentityType.lainnya &&
         draft.guaranteedIdTypeOther.trim().isEmpty) {
       errors['guaranteedIdTypeOther'] = 'Sebutkan jenis tanda pengenal lainnya';
     }
-    if (!draft.ktpGuaranteed) {
-      final label = draft.guaranteedIdType
-          .displayLabel(draft.guaranteedIdTypeOther);
-      errors['ktpGuaranteed'] =
-          'Jaminan $label pengunjung harus diterima terlebih dahulu';
-    }
-    if (draft.visitorCardId.trim().isEmpty ||
-        draft.visitorCardNumber.trim().isEmpty) {
-      errors['visitorCard'] = 'Pilih atau scan nomor kartu VISITOR yang tersedia';
+
+    if (isRegular) {
+      if (draft.guaranteedIdType == IdentityType.lainnya &&
+          draft.guaranteedIdTypeOther.trim().isEmpty) {
+        errors['guaranteedIdTypeOther'] = 'Sebutkan jenis tanda pengenal lainnya';
+      }
+      if (!draft.ktpGuaranteed) {
+        final label = draft.guaranteedIdType
+            .displayLabel(draft.guaranteedIdTypeOther);
+        errors['ktpGuaranteed'] =
+            'Jaminan $label pengunjung harus diterima terlebih dahulu';
+      }
+      if (draft.visitorCardId.trim().isEmpty ||
+          draft.visitorCardNumber.trim().isEmpty) {
+        errors['visitorCard'] =
+            'Pilih atau scan nomor kartu VISITOR yang tersedia';
+      }
     }
 
     if (errors.isNotEmpty) {

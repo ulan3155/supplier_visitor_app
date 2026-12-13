@@ -88,6 +88,10 @@ class _ReportScreenState extends State<ReportScreen> {
       if (local.isBefore(start) || local.isAfter(end)) return false;
       if (_statusFilter == 'dipinjam' && !v.isActive) return false;
       if (_statusFilter == 'selesai' && v.isActive) return false;
+      if (_statusFilter == 'khusus' &&
+          v.visitCategory == VisitCategory.reguler) {
+        return false;
+      }
       return true;
     }).toList();
   }
@@ -227,6 +231,12 @@ class _ReportScreenState extends State<ReportScreen> {
                     onSelected: (_) =>
                         setState(() => _statusFilter = 'selesai'),
                   ),
+                  ChoiceChip(
+                    label: const Text('Instansi / Darurat'),
+                    selected: _statusFilter == 'khusus',
+                    onSelected: (_) =>
+                        setState(() => _statusFilter = 'khusus'),
+                  ),
                 ],
               ),
               const SizedBox(height: 20),
@@ -318,11 +328,15 @@ class _ReportScreenState extends State<ReportScreen> {
                             final v = rows[i];
                             final overstay =
                                 v.isOverstay(widget.settings.overstayHours);
+                            final isDarurat =
+                                v.visitCategory == VisitCategory.darurat;
                             final tone = !v.isActive
                                 ? BadgeTone.completed
-                                : overstay
+                                : (overstay || isDarurat)
                                     ? BadgeTone.overstay
-                                    : BadgeTone.active;
+                                    : (v.hasVisitorCard
+                                        ? BadgeTone.active
+                                        : BadgeTone.neutral);
                             return DataRow(
                               cells: [
                                 DataCell(
@@ -336,7 +350,7 @@ class _ReportScreenState extends State<ReportScreen> {
                                 ),
                                 DataCell(
                                   VisitorCardBadge(
-                                    cardNumber: v.visitorCardNumber,
+                                    cardNumber: v.displayCardTag,
                                     tone: tone,
                                   ),
                                 ),
@@ -372,7 +386,9 @@ class _ReportScreenState extends State<ReportScreen> {
                                 ),
                                 DataCell(
                                   StatusLabel(
-                                    label: overstay ? 'Overstay' : v.status.label,
+                                    label: overstay
+                                        ? 'Overstay'
+                                        : v.activeStatusLabel,
                                     tone: tone,
                                   ),
                                 ),

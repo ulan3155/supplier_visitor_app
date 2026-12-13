@@ -10,7 +10,7 @@ import '../../models/visit.dart';
 import '../../widgets/visit_detail_sheet.dart';
 import '../../widgets/visitor_card_badge.dart';
 
-enum _HistoryFilter { all, active, completed, overstay }
+enum _HistoryFilter { all, active, completed, overstay, special }
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
@@ -65,6 +65,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         _HistoryFilter.active => v.isActive,
         _HistoryFilter.completed => !v.isActive,
         _HistoryFilter.overstay => overstay,
+        _HistoryFilter.special => v.visitCategory != VisitCategory.reguler,
       };
       if (!matchesFilter) return false;
 
@@ -88,11 +89,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
       if (_query.trim().isNotEmpty) {
         final q = _query.trim().toLowerCase();
-        return v.visitorCardNumber.toLowerCase().contains(q) ||
+        return v.displayCardTag.toLowerCase().contains(q) ||
             v.visitorName.toLowerCase().contains(q) ||
             v.companyName.toLowerCase().contains(q) ||
             v.visitPurpose.toLowerCase().contains(q) ||
             v.hostTarget.toLowerCase().contains(q) ||
+            v.officialLetterNumber.toLowerCase().contains(q) ||
             v.vehiclePlate.toLowerCase().contains(q);
       }
       return true;
@@ -145,6 +147,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   _filterChip('Dipinjam', _HistoryFilter.active),
                   _filterChip('Selesai', _HistoryFilter.completed),
                   _filterChip('Overstay', _HistoryFilter.overstay),
+                  _filterChip('Instansi / Darurat', _HistoryFilter.special),
                   OutlinedButton.icon(
                     onPressed: _pickRange,
                     icon: const Icon(LucideIcons.calendar, size: 15),
@@ -247,11 +250,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ],
             rows: items.map((v) {
               final overstay = v.isOverstay(overstayHours);
+              final isDarurat = v.visitCategory == VisitCategory.darurat;
               final tone = !v.isActive
                   ? BadgeTone.completed
-                  : overstay
+                  : (overstay || isDarurat)
                       ? BadgeTone.overstay
-                      : BadgeTone.active;
+                      : (v.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
               return DataRow(
                 onSelectChanged: (_) => VisitDetailSheet.show(
                   context,
@@ -263,7 +267,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 cells: [
                   DataCell(
                     VisitorCardBadge(
-                      cardNumber: v.visitorCardNumber,
+                      cardNumber: v.displayCardTag,
                       tone: tone,
                     ),
                   ),
@@ -318,7 +322,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ),
                   DataCell(
                     StatusLabel(
-                      label: overstay ? 'Overstay' : v.status.label,
+                      label: overstay ? 'Overstay' : v.activeStatusLabel,
                       tone: tone,
                     ),
                   ),
@@ -346,11 +350,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
         children: List.generate(items.length, (index) {
           final v = items[index];
           final overstay = v.isOverstay(overstayHours);
+          final isDarurat = v.visitCategory == VisitCategory.darurat;
           final tone = !v.isActive
               ? BadgeTone.completed
-              : overstay
+              : (overstay || isDarurat)
                   ? BadgeTone.overstay
-                  : BadgeTone.active;
+                  : (v.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
           return Column(
             children: [
               if (index > 0) const Divider(),
@@ -370,12 +375,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       Row(
                         children: [
                           VisitorCardBadge(
-                            cardNumber: v.visitorCardNumber,
+                            cardNumber: v.displayCardTag,
                             tone: tone,
                           ),
                           const SizedBox(width: 8),
                           StatusLabel(
-                            label: overstay ? 'Overstay' : v.status.label,
+                            label: overstay ? 'Overstay' : v.activeStatusLabel,
                             tone: tone,
                           ),
                           const Spacer(),

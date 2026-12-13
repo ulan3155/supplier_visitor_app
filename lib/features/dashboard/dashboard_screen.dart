@@ -115,7 +115,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Kartu ${visit.visitorCardNumber} kembali · Kunjungan selesai',
+              visit.hasVisitorCard
+                  ? 'Kartu ${visit.visitorCardNumber} kembali · Kunjungan selesai'
+                  : 'Log ${visit.visitCategory.label} (${visit.companyName}) ditandai selesai',
             ),
           ),
         );
@@ -154,11 +156,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final filteredActive = activeVisits.where((v) {
       if (_search.trim().isEmpty) return true;
       final q = _search.trim().toLowerCase();
-      return v.visitorCardNumber.toLowerCase().contains(q) ||
+      return v.displayCardTag.toLowerCase().contains(q) ||
           v.visitorName.toLowerCase().contains(q) ||
           v.companyName.toLowerCase().contains(q) ||
           v.visitPurpose.toLowerCase().contains(q) ||
           v.hostTarget.toLowerCase().contains(q) ||
+          v.officialLetterNumber.toLowerCase().contains(q) ||
           v.vehiclePlate.toLowerCase().contains(q);
     }).toList();
 
@@ -448,7 +451,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               overstayHours: widget.settings.overstayHours,
                             ),
                             leading: VisitorCardBadge(
-                              cardNumber: v.visitorCardNumber,
+                              cardNumber: v.displayCardTag,
                               tone: BadgeTone.completed,
                             ),
                             title: Text(
