@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -121,6 +122,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
   final List<String> _selectedCardIds = [];
   Uint8List? _facePhotoBytes;
   Uint8List? _assignmentLetterBytes;
+  bool _assignmentLetterIsPdf = false;
+  String? _assignmentLetterFileName;
   Uint8List? _suspiciousIdPhotoBytes;
 
   bool _submitting = false;
@@ -340,6 +343,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
   Future<void> _pickAssignmentLetter({required bool fromCamera}) async {
     try {
       Uint8List? bytes;
+      var isPdf = false;
+      String? fileName;
+
       if (fromCamera) {
         bytes = await LiveCameraDialog.capturePhoto(
           context,
@@ -348,22 +354,43 @@ class _CheckInScreenState extends State<CheckInScreen> {
               'Arahkan kamera ke dokumen surat tugas/undangan lalu tekan Ambil Foto.',
           preferFrontCamera: false,
         );
+        fileName = 'surat_tugas.jpg';
       } else {
-        final file = await _picker.pickImage(
-          source: ImageSource.gallery,
-          maxWidth: 1600,
-          imageQuality: 85,
+        final picked = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
         );
-        if (file != null) {
-          bytes = await file.readAsBytes();
+        if (picked != null) {
+          bytes = await picked.readAsBytes();
+          fileName = picked.name;
+          final ext = (picked.extension ?? '').toLowerCase();
+          isPdf = ext == 'pdf' ||
+              picked.name.toLowerCase().endsWith('.pdf') ||
+              (bytes.length >= 4 &&
+                  bytes[0] == 0x25 &&
+                  bytes[1] == 0x50 &&
+                  bytes[2] == 0x44 &&
+                  bytes[3] == 0x46);
         }
       }
       if (bytes == null || !mounted) return;
-      setState(() => _assignmentLetterBytes = bytes);
+      if (bytes.length > 10 * 1024 * 1024) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ukuran file maksimal 10 MB. Pilih file yang lebih kecil.'),
+          ),
+        );
+        return;
+      }
+      setState(() {
+        _assignmentLetterBytes = bytes;
+        _assignmentLetterIsPdf = isPdf;
+        _assignmentLetterFileName = fileName;
+      });
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal mengambil foto surat tugas: $e')),
+          SnackBar(content: Text('Gagal mengambil file surat tugas: $e')),
         );
       }
     }
@@ -638,6 +665,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
           visitId: visitId,
           type: EvidenceType.fotoSuratTugas,
           rawBytes: _assignmentLetterBytes!,
+          isPdf: _assignmentLetterIsPdf,
         );
       }
 
@@ -703,6 +731,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
       _selectedCardIds.clear();
       _facePhotoBytes = null;
       _assignmentLetterBytes = null;
+      _assignmentLetterIsPdf = false;
+      _assignmentLetterFileName = null;
       _suspiciousIdPhotoBytes = null;
       _showFieldErrors = false;
     });
@@ -1228,7 +1258,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Wajib isi nomor surat dan/atau unggah foto surat tugas atau undangan',
+                    'Wajib isi nomor surat dan/atau unggah foto atau file PDF surat tugas / undangan (maks. 10 MB)',
                     style: textTheme.bodySmall,
                   ),
                   const SizedBox(height: 10),
@@ -1258,11 +1288,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
                         onPressed: () =>
                             _pickAssignmentLetter(fromCamera: false),
                         icon: const Icon(LucideIcons.upload, size: 15),
-                        label: const Text('Unggah File'),
+                        label: const Text('Unggah Foto / PDF'),
                       ),
                       if (_assignmentLetterBytes != null)
                         Text(
-                          'Dokumen terlampir',
+                          _assignmentLetterIsPdf
+                              ? 'PDF terlampir'
+                              : 'Dokumen terlampir',
                           style: textTheme.labelSmall?.copyWith(
                             color: p.success,
                             fontWeight: FontWeight.w600,
@@ -1272,40 +1304,100 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   ),
                   if (_assignmentLetterBytes != null) ...[
                     const SizedBox(height: 10),
-                    Stack(
-                      children: [
-                        ClipRRect(
+                    if (_assignmentLetterIsPdf)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: p.surface,
                           borderRadius: BorderRadius.circular(8),
-                          child: Image.memory(
-                            _assignmentLetterBytes!,
-                            height: 120,
-                            width: 200,
-                            fit: BoxFit.cover,
-                          ),
+                          border: Border.all(color: p.borderStrong),
                         ),
-                        Positioned(
-                          right: 6,
-                          top: 6,
-                          child: Material(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(6),
-                            child: InkWell(
-                              onTap: () => setState(
-                                () => _assignmentLetterBytes = null,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: p.dangerTint,
+                                borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Padding(
-                                padding: EdgeInsets.all(4),
-                                child: Icon(
-                                  LucideIcons.x,
-                                  size: 14,
-                                  color: Colors.white,
+                              child: Icon(
+                                LucideIcons.fileText,
+                                size: 20,
+                                color: p.danger,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _assignmentLetterFileName ??
+                                        'surat_tugas.pdf',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Dokumen PDF · ${(_assignmentLetterBytes!.length / 1024).toStringAsFixed(0)} KB',
+                                    style: textTheme.labelSmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => setState(() {
+                                _assignmentLetterBytes = null;
+                                _assignmentLetterIsPdf = false;
+                                _assignmentLetterFileName = null;
+                              }),
+                              icon: const Icon(LucideIcons.x, size: 16),
+                              tooltip: 'Hapus file',
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.memory(
+                              _assignmentLetterBytes!,
+                              height: 120,
+                              width: 200,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            right: 6,
+                            top: 6,
+                            child: Material(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(6),
+                              child: InkWell(
+                                onTap: () => setState(() {
+                                  _assignmentLetterBytes = null;
+                                  _assignmentLetterIsPdf = false;
+                                  _assignmentLetterFileName = null;
+                                }),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(4),
+                                  child: Icon(
+                                    LucideIcons.x,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                   ],
                 ],
               ),

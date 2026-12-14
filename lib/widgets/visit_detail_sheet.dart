@@ -7,6 +7,7 @@ import '../core/utils/date_formatters.dart';
 import '../models/app_user.dart';
 import '../models/identity_type.dart';
 import '../models/visit.dart';
+import '../repositories/image_storage_repository.dart';
 import 'checkout_confirm_dialog.dart';
 import 'evidence_photo_viewer.dart';
 import 'visitor_card_badge.dart';
@@ -829,13 +830,16 @@ class VisitDetailSheet extends StatelessWidget {
                           final dateTag = DateFormatters.dateShort(
                             visit.checkInAt,
                           ).replaceAll('/', '-');
+                          final isPdf =
+                              ImageStorageRepository.isPdfPath(item.$2);
+                          final ext = isPdf ? 'pdf' : 'jpg';
                           final slug = item.$1.toLowerCase().contains('surat')
                               ? 'surat_tugas'
                               : 'foto_wajah';
                           return EvidenceThumbnailCard(
-                            label: item.$1,
+                            label: isPdf ? '${item.$1} (PDF)' : item.$1,
                             path: item.$2,
-                            fileName: '${slug}_${visit.visitorName}_$dateTag.jpg',
+                            fileName: '${slug}_${visit.visitorName}_$dateTag.$ext',
                             subtitle:
                                 '${visit.displayPrimaryTitle} · ${DateFormatters.dateTime(visit.checkInAt)}',
                             services: services,

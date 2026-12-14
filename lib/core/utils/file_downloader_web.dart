@@ -3,22 +3,23 @@ import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
-Future<void> downloadImageImpl({
+Future<void> downloadFileImpl({
   required String fileName,
+  required String mimeType,
   Uint8List? bytes,
   String? url,
 }) async {
   if (bytes != null && bytes.isNotEmpty) {
     final blob = web.Blob(
       <JSAny>[bytes.toJS].toJS,
-      web.BlobPropertyBag(type: 'image/jpeg'),
+      web.BlobPropertyBag(type: mimeType),
     );
     _triggerBlobDownload(blob, fileName);
     return;
   }
 
   if (url == null || url.trim().isEmpty) {
-    throw Exception('File foto belum tersedia untuk diunduh.');
+    throw Exception('File belum tersedia untuk diunduh.');
   }
 
   try {
@@ -29,7 +30,6 @@ Future<void> downloadImageImpl({
     final blob = await response.blob().toDart;
     _triggerBlobDownload(blob, fileName);
   } catch (_) {
-    // Fallback if browser blocks cross-origin blob fetch: open signed URL directly
     final anchor = web.document.createElement('a') as web.HTMLAnchorElement;
     anchor.href = url;
     anchor.download = fileName;
@@ -39,6 +39,30 @@ Future<void> downloadImageImpl({
     anchor.click();
     anchor.remove();
   }
+}
+
+Future<void> openPdfImpl({
+  required String fileName,
+  Uint8List? bytes,
+  String? url,
+}) async {
+  if (bytes != null && bytes.isNotEmpty) {
+    final blob = web.Blob(
+      <JSAny>[bytes.toJS].toJS,
+      web.BlobPropertyBag(type: 'application/pdf'),
+    );
+    final objectUrl = web.URL.createObjectURL(blob);
+    web.window.open(objectUrl, '_blank');
+    Future<void>.delayed(const Duration(minutes: 2), () {
+      web.URL.revokeObjectURL(objectUrl);
+    });
+    return;
+  }
+
+  if (url == null || url.trim().isEmpty) {
+    throw Exception('Dokumen PDF belum tersedia.');
+  }
+  web.window.open(url, '_blank');
 }
 
 void _triggerBlobDownload(web.Blob blob, String fileName) {

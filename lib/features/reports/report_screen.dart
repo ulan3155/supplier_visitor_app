@@ -11,6 +11,7 @@ import '../../models/app_user.dart';
 import '../../models/pos_settings.dart';
 import '../../models/suspicious_report.dart';
 import '../../models/visit.dart';
+import '../../repositories/image_storage_repository.dart';
 import '../../services/pdf_report_service.dart';
 import '../../widgets/evidence_photo_viewer.dart';
 import '../../widgets/pos_page_layout.dart';
@@ -202,12 +203,15 @@ class _ReportScreenState extends State<ReportScreen> {
       }
       if (v.assignmentLetterPhotoPath != null &&
           v.assignmentLetterPhotoPath!.trim().isNotEmpty) {
+        final letterPath = v.assignmentLetterPhotoPath!;
+        final isPdf = ImageStorageRepository.isPdfPath(letterPath);
         items.add(
           _ArchiveMediaItem(
             kind: _ArchiveMediaKind.suratTugas,
-            label: 'Surat Tugas / Undangan',
-            path: v.assignmentLetterPhotoPath!,
-            fileName: 'surat_tugas_${v.visitorName}_$dateTag.jpg',
+            label: isPdf ? 'Surat Tugas (PDF)' : 'Surat Tugas / Undangan',
+            path: letterPath,
+            fileName:
+                'surat_tugas_${v.visitorName}_$dateTag.${isPdf ? 'pdf' : 'jpg'}',
             visitorName: v.visitorName,
             companyName: v.companyName,
             cardTag: v.displayCardTag,
@@ -917,6 +921,9 @@ class _ArchiveMediaCardState extends State<_ArchiveMediaCard> {
   }
 
   Future<String?> _initFuture() {
+    if (ImageStorageRepository.isPdfPath(widget.item.path)) {
+      return Future.value(null);
+    }
     final local = widget.services.imageStorageRepository
         .getLocalPreviewBytes(widget.item.path);
     if (local != null) return Future.value(null);
@@ -956,6 +963,7 @@ class _ArchiveMediaCardState extends State<_ArchiveMediaCard> {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
     final item = widget.item;
+    final isPdf = ImageStorageRepository.isPdfPath(item.path);
     final localBytes = widget.services.imageStorageRepository
         .getLocalPreviewBytes(item.path);
 
@@ -978,45 +986,68 @@ class _ArchiveMediaCardState extends State<_ArchiveMediaCard> {
                 SizedBox(
                   height: 156,
                   width: double.infinity,
-                  child: localBytes != null
-                      ? Image.memory(localBytes, fit: BoxFit.cover)
-                      : FutureBuilder<String?>(
-                          future: _signedUrlFuture,
-                          builder: (context, snap) {
-                            if (snap.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Center(
-                                child: SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                  child: isPdf
+                      ? Container(
+                          color: p.dangerTint,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                LucideIcons.fileText,
+                                size: 38,
+                                color: p.danger,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'DOKUMEN PDF',
+                                style: AppTheme.mono(
+                                  color: p.danger,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                              );
-                            }
-                            if (snap.hasData && snap.data != null) {
-                              return Image.network(
-                                snap.data!,
-                                fit: BoxFit.cover,
-                                errorBuilder: (c, e, s) => Center(
+                              ),
+                            ],
+                          ),
+                        )
+                      : (localBytes != null
+                          ? Image.memory(localBytes, fit: BoxFit.cover)
+                          : FutureBuilder<String?>(
+                              future: _signedUrlFuture,
+                              builder: (context, snap) {
+                                if (snap.connectionState ==
+                                    ConnectionState.waiting) {
+                                  return const Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  );
+                                }
+                                if (snap.hasData && snap.data != null) {
+                                  return Image.network(
+                                    snap.data!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (c, e, s) => Center(
+                                      child: Icon(
+                                        LucideIcons.imageOff,
+                                        size: 24,
+                                        color: p.textMuted,
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return Center(
                                   child: Icon(
-                                    LucideIcons.imageOff,
+                                    LucideIcons.image,
                                     size: 24,
                                     color: p.textMuted,
                                   ),
-                                ),
-                              );
-                            }
-                            return Center(
-                              child: Icon(
-                                LucideIcons.image,
-                                size: 24,
-                                color: p.textMuted,
-                              ),
-                            );
-                          },
-                        ),
+                                );
+                              },
+                            )),
                 ),
                 Positioned(
                   left: 8,
@@ -1101,8 +1132,11 @@ class _ArchiveMediaCardState extends State<_ArchiveMediaCard> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _openPreview,
-                        icon: const Icon(LucideIcons.eye, size: 14),
-                        label: const Text('Perbesar'),
+                        icon: Icon(
+                          isPdf ? LucideIcons.externalLink : LucideIcons.eye,
+                          size: 14,
+                        ),
+                        label: Text(isPdf ? 'Buka PDF' : 'Perbesar'),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 34),
                           padding: const EdgeInsets.symmetric(

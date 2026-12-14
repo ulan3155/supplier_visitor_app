@@ -23,10 +23,14 @@ enum EvidenceType {
 abstract class ImageStorageRepository {
   bool get isCloudStorageConfigured;
 
+  static bool isPdfPath(String path) =>
+      path.trim().toLowerCase().endsWith('.pdf');
+
   Future<String> uploadEvidence({
     required String visitId,
     required EvidenceType type,
     required Uint8List rawBytes,
+    bool isPdf = false,
   });
 
   Future<String> uploadVisitorPhoto({
@@ -81,10 +85,13 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
     required String visitId,
     required EvidenceType type,
     required Uint8List rawBytes,
+    bool isPdf = false,
   }) async {
+    final ext = isPdf ? 'pdf' : 'jpg';
     return _uploadToBucket(
-      objectPath: 'kunjungan/$visitId/${type.fileName}.jpg',
+      objectPath: 'kunjungan/$visitId/${type.fileName}.$ext',
       rawBytes: rawBytes,
+      isPdf: isPdf,
     );
   }
 
@@ -116,9 +123,14 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
   Future<String> _uploadToBucket({
     required String objectPath,
     required Uint8List rawBytes,
+    bool isPdf = false,
   }) async {
-    final compressed = await _compressBytes(rawBytes);
+    final payloadBytes = isPdf ? rawBytes : await _compressBytes(rawBytes);
+    if (payloadBytes.length > 10 * 1024 * 1024) {
+      throw Exception('Ukuran file melebihi batas maksimal 10 MB.');
+    }
     final token = await _requireFirebaseIdToken();
+    final contentType = isPdf ? 'application/pdf' : 'image/jpeg';
 
     try {
       final res = await _client.functions.invoke(
@@ -127,25 +139,25 @@ class SupabaseImageStorageRepository implements ImageStorageRepository {
         body: {
           'action': 'upload',
           'path': objectPath,
-          'imageBase64': base64Encode(compressed),
-          'contentType': 'image/jpeg',
+          'fileBase64': base64Encode(payloadBytes),
+          'contentType': contentType,
         },
       );
       if (res.status >= 400) {
         final msg = (res.data is Map && res.data['error'] != null)
             ? res.data['error'].toString()
             : 'HTTP ${res.status}';
-        throw Exception('Gagal mengunggah foto ke Supabase: $msg');
+        throw Exception('Gagal mengunggah file ke Supabase: $msg');
       }
     } on FunctionException catch (e) {
       final details = e.details is Map && (e.details as Map)['error'] != null
           ? (e.details as Map)['error'].toString()
           : (e.reasonPhrase ?? e.toString());
-      throw Exception('Upload foto ke Supabase ditolak: $details');
+      throw Exception('Upload file ke Supabase ditolak: $details');
     }
 
     _urlCache.remove(objectPath);
-    _localCache[objectPath] = compressed;
+    _localCache[objectPath] = payloadBytes;
     return objectPath;
   }
 
@@ -217,10 +229,13 @@ class LocalPreviewStorageRepository implements ImageStorageRepository {
     required String visitId,
     required EvidenceType type,
     required Uint8List rawBytes,
+    bool isPdf = false,
   }) async {
+    final ext = isPdf ? 'pdf' : 'jpg';
     return _saveLocal(
-      'local://kunjungan/$visitId/${type.fileName}.jpg',
+      'local://kunjungan/$visitId/${type.fileName}.$ext',
       rawBytes,
+      isPdf: isPdf,
     );
   }
 
@@ -249,21 +264,27 @@ class LocalPreviewStorageRepository implements ImageStorageRepository {
     );
   }
 
-  Future<String> _saveLocal(String localPath, Uint8List rawBytes) async {
+  Future<String> _saveLocal(
+    String localPath,
+    Uint8List rawBytes, {
+    bool isPdf = false,
+  }) async {
     var bytes = rawBytes;
-    try {
-      final compressed = await FlutterImageCompress.compressWithList(
-        rawBytes,
-        minWidth: 1024,
-        minHeight: 1024,
-        quality: 70,
-        format: CompressFormat.jpeg,
-      );
-      if (compressed.isNotEmpty) {
-        bytes = Uint8List.fromList(compressed);
+    if (!isPdf) {
+      try {
+        final compressed = await FlutterImageCompress.compressWithList(
+          rawBytes,
+          minWidth: 1024,
+          minHeight: 1024,
+          quality: 70,
+          format: CompressFormat.jpeg,
+        );
+        if (compressed.isNotEmpty) {
+          bytes = Uint8List.fromList(compressed);
+        }
+      } catch (_) {
+        // Fallback to raw bytes if platform codec is unavailable (e.g. unit tests).
       }
-    } catch (_) {
-      // Fallback to raw bytes if platform codec is unavailable (e.g. unit tests).
     }
     _memoryStore[localPath] = bytes;
     return localPath;

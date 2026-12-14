@@ -3,8 +3,7 @@ import 'dart:typed_data';
 
 import 'package:printing/printing.dart';
 
-Future<void> downloadImageImpl({
-  required String fileName,
+Future<Uint8List> _resolveBytes({
   Uint8List? bytes,
   String? url,
 }) async {
@@ -18,7 +17,7 @@ Future<void> downloadImageImpl({
       final request = await client.getUrl(Uri.parse(url));
       final response = await request.close();
       if (response.statusCode >= 400) {
-        throw Exception('Gagal mengunduh foto (HTTP ${response.statusCode})');
+        throw Exception('Gagal mengunduh file (HTTP ${response.statusCode})');
       }
       final chunks = <int>[];
       await for (final chunk in response) {
@@ -31,8 +30,29 @@ Future<void> downloadImageImpl({
   }
 
   if (resolved == null || resolved.isEmpty) {
-    throw Exception('File foto belum tersedia untuk diunduh.');
+    throw Exception('File belum tersedia.');
   }
+  return resolved;
+}
 
+Future<void> downloadFileImpl({
+  required String fileName,
+  required String mimeType,
+  Uint8List? bytes,
+  String? url,
+}) async {
+  final resolved = await _resolveBytes(bytes: bytes, url: url);
   await Printing.sharePdf(bytes: resolved, filename: fileName);
+}
+
+Future<void> openPdfImpl({
+  required String fileName,
+  Uint8List? bytes,
+  String? url,
+}) async {
+  final resolved = await _resolveBytes(bytes: bytes, url: url);
+  await Printing.layoutPdf(
+    name: fileName,
+    onLayout: (_) async => resolved,
+  );
 }
