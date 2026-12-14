@@ -5,13 +5,14 @@ import 'package:supplier_visitor_app/models/suspicious_report.dart';
 import 'package:supplier_visitor_app/models/visit.dart';
 
 void main() {
-  group('VisitValidator (3-Mode Digital Visitor Check-In)', () {
-    test('Mode 1 Reguler: enforces mandatory fields, Live Selfie, privacy consent, and exact card count', () {
+  group('VisitValidator (3-Mode Dynamic Visitor Check-In)', () {
+    test('Mode 1 Reguler: enforces Nama, No. HP, Nopol, Tujuan, Keperluan, Identitas, Foto Wajah, and Kartu Visitor', () {
       const incomplete = VisitDraft(
         visitCategory: VisitCategory.reguler,
         visitorName: '',
         companyName: '',
         phoneNumber: '081',
+        vehiclePlate: '',
         hostTarget: '',
         visitPurpose: '',
         personCount: 2,
@@ -27,6 +28,7 @@ void main() {
       expect(result.fieldErrors.keys, containsAll([
         'visitorName',
         'phoneNumber',
+        'vehiclePlate',
         'hostTarget',
         'visitPurpose',
         'idVerifiedVisually',
@@ -40,6 +42,7 @@ void main() {
         visitorName: 'Budi Santoso',
         companyName: 'PT Sinar',
         phoneNumber: '081234567890',
+        vehiclePlate: 'B 1234 XYZ',
         hostTarget: 'HRD & GA',
         visitPurpose: 'Meeting',
         personCount: 2,
@@ -53,34 +56,74 @@ void main() {
       expect(VisitValidator.validateDraft(valid).isValid, isTrue);
     });
 
-    test('Mode 2 Rombongan: supports optional companyName, exact cards, or Kartu Kolektif', () {
-      const collectiveValid = VisitDraft(
+    test('Mode 2 Instansi: requires Instansi, Surat Tugas (no/foto), Nopol, LO, Identitas, and Kartu Khusus (foto wajah optional)', () {
+      const missingInstansiFields = VisitDraft(
+        visitCategory: VisitCategory.instansi,
+        visitorName: '',
+        companyName: '',
+        phoneNumber: '081',
+        vehiclePlate: '',
+        hostTarget: '',
+        visitPurpose: '',
+        escortName: '',
+        personCount: 5,
+        idVerifiedVisually: false,
+        hasFacePhoto: false,
+        isCollectiveCard: true,
+      );
+      final invalid = VisitValidator.validateDraft(missingInstansiFields);
+      expect(invalid.isValid, isFalse);
+      expect(invalid.fieldErrors.keys, containsAll([
+        'companyName',
+        'visitorName',
+        'phoneNumber',
+        'vehiclePlate',
+        'hostTarget',
+        'visitPurpose',
+        'escortName',
+        'assignmentLetter',
+        'idVerifiedVisually',
+        'visitorCard',
+      ]));
+      expect(invalid.fieldErrors.containsKey('facePhoto'), isFalse);
+
+      const collectiveWithNumberValid = VisitDraft(
         visitCategory: VisitCategory.instansi,
         visitorName: 'Ibu Sari',
-        companyName: '', // optional for non-agency groups
+        companyName: 'Dinas Tenaga Kerja',
         positionTitle: 'Kepala Seksi',
         phoneNumber: '081234567890',
+        vehiclePlate: 'B 1029 PQA',
         personCount: 12,
         hostTarget: 'Manajemen',
         visitPurpose: 'Kunjungan Kerja',
-        guaranteedIdType: IdentityType.idCard,
+        escortName: 'Bpk. Hendra (LO)',
+        assignmentLetterNumber: 'ST/042/DISNAKER/2026',
+        guaranteedIdType: IdentityType.ktp,
         idVerifiedVisually: true,
-        hasFacePhoto: true,
+        hasFacePhoto: false, // recommended, not blocking
         isCollectiveCard: true,
+        visitorCardIds: ['VIS-01'],
+        visitorCardNumbers: ['VIS-01'],
       );
-      expect(VisitValidator.validateDraft(collectiveValid).isValid, isTrue);
+      expect(
+        VisitValidator.validateDraft(collectiveWithNumberValid).isValid,
+        isTrue,
+      );
 
       const nonCollectiveMismatch = VisitDraft(
         visitCategory: VisitCategory.instansi,
         visitorName: 'Ibu Sari',
         companyName: 'Dinas Tenaga Kerja',
         phoneNumber: '081234567890',
+        vehiclePlate: 'B 1029 PQA',
         personCount: 3,
         hostTarget: 'Manajemen',
         visitPurpose: 'Audit',
+        escortName: 'Bpk. Hendra',
+        hasAssignmentLetterPhoto: true,
         guaranteedIdType: IdentityType.idCard,
         idVerifiedVisually: true,
-        hasFacePhoto: true,
         isCollectiveCard: false,
         visitorCardIds: ['VIS-01'],
         visitorCardNumbers: ['VIS-01'],
@@ -93,41 +136,39 @@ void main() {
       );
     });
 
-    test('Mode 3 Darurat: fast-track requires kategori, instansi, area, pengawal and supports Bypass', () {
-      const bypassEmergency = VisitDraft(
+    test('Mode 3 Darurat: fast-track requires only Nama Petugas/Unit, Asal Unit, and Alasan/Lokasi with automatic DARURAT bypass', () {
+      const fastEmergency = VisitDraft(
         visitCategory: VisitCategory.darurat,
-        emergencyCategory: 'Damkar',
+        visitorName: 'Regu Damkar 02',
         companyName: 'Damkar Sektor 2',
-        visitorName: '',
         phoneNumber: '',
         personCount: 6,
-        hostTarget: 'Gedung B Lt. 3',
-        visitPurpose: 'Darurat: Damkar',
-        escortName: 'Satpam Agus',
+        hostTarget: 'Kebakaran panel — Gedung B Lt. 3',
+        visitPurpose: 'Kebakaran panel — Gedung B Lt. 3',
+        escortName: '',
         bypassCard: true,
+        visitorCardNumber: 'DARURAT',
       );
-      expect(VisitValidator.validateDraft(bypassEmergency).isValid, isTrue);
+      expect(VisitValidator.validateDraft(fastEmergency).isValid, isTrue);
 
       const missingRequired = VisitDraft(
         visitCategory: VisitCategory.darurat,
-        emergencyCategory: '',
-        companyName: '',
         visitorName: '',
+        companyName: '',
         phoneNumber: '',
         hostTarget: '',
         visitPurpose: '',
-        escortName: '',
-        bypassCard: false,
+        bypassCard: true,
       );
       final invalidRes = VisitValidator.validateDraft(missingRequired);
       expect(invalidRes.isValid, isFalse);
       expect(invalidRes.fieldErrors.keys, containsAll([
-        'emergencyCategory',
+        'visitorName',
         'companyName',
         'hostTarget',
-        'escortName',
-        'visitorCard',
       ]));
+      expect(invalidRes.fieldErrors.containsKey('escortName'), isFalse);
+      expect(invalidRes.fieldErrors.containsKey('visitorCard'), isFalse);
     });
   });
 

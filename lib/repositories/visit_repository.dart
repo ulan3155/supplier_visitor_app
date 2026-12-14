@@ -131,22 +131,44 @@ class FirestoreVisitRepository implements VisitRepository {
     final visitRef = forcedVisitId != null
         ? _visitsRef.doc(forcedVisitId)
         : _visitsRef.doc();
-    final requestedCardIds = draft.effectiveCardIds;
+    final isEmergencyBypass =
+        draft.visitCategory == VisitCategory.darurat && draft.bypassCard;
+    final requestedCardIds =
+        isEmergencyBypass ? const <String>[] : draft.effectiveCardIds;
     final hasCards = requestedCardIds.isNotEmpty;
     final resolvedName = draft.visitorName.trim().isNotEmpty
         ? draft.visitorName.trim()
         : 'Tim ${draft.companyName.trim()}';
+    final resolvedHostTarget = draft.hostTarget.trim().isNotEmpty
+        ? draft.hostTarget.trim()
+        : draft.visitPurpose.trim();
     final resolvedPurpose = draft.visitPurpose.trim().isNotEmpty
         ? draft.visitPurpose.trim()
-        : (draft.emergencyCategory.trim().isNotEmpty
-            ? 'Darurat: ${draft.emergencyCategory.trim()}'
-            : 'Kunjungan');
+        : (draft.hostTarget.trim().isNotEmpty
+            ? draft.hostTarget.trim()
+            : (draft.emergencyCategory.trim().isNotEmpty
+                ? 'Darurat: ${draft.emergencyCategory.trim()}'
+                : 'Darurat'));
+    final letterNum = draft.assignmentLetterNumber.trim();
+    final baseNotes = draft.notes.trim();
+    final resolvedNotes = letterNum.isEmpty
+        ? baseNotes
+        : (baseNotes.isEmpty
+            ? 'No. Surat Tugas/Undangan: $letterNum'
+            : 'No. Surat Tugas/Undangan: $letterNum · $baseNotes');
 
     Visit buildVisit({
       required DateTime now,
       required List<String> cardIds,
       required List<String> cardNumbers,
     }) {
+      final resolvedCardNum = cardNumbers.isNotEmpty
+          ? cardNumbers.first
+          : (isEmergencyBypass
+              ? (draft.visitorCardNumber.trim().isNotEmpty
+                  ? draft.visitorCardNumber.trim()
+                  : 'DARURAT')
+              : '');
       return Visit(
         id: visitRef.id,
         visitCategory: draft.visitCategory,
@@ -158,7 +180,7 @@ class FirestoreVisitRepository implements VisitRepository {
         personCount: draft.personCount.clamp(1, 500),
         vehicleType: draft.vehicleType.trim(),
         vehiclePlate: draft.vehiclePlate.trim().toUpperCase(),
-        hostTarget: draft.hostTarget.trim(),
+        hostTarget: resolvedHostTarget,
         visitPurpose: resolvedPurpose,
         escortName: draft.escortName.trim(),
         participantList: draft.participantList.trim(),
@@ -171,7 +193,7 @@ class FirestoreVisitRepository implements VisitRepository {
         isCollectiveCard: draft.isCollectiveCard,
         bypassCard: draft.bypassCard,
         visitorCardId: cardIds.isEmpty ? '' : cardIds.first,
-        visitorCardNumber: cardNumbers.isEmpty ? '' : cardNumbers.first,
+        visitorCardNumber: resolvedCardNum,
         visitorCardIds: cardIds,
         visitorCardNumbers: cardNumbers,
         facePhotoPath: draft.facePhotoPath,
@@ -185,7 +207,7 @@ class FirestoreVisitRepository implements VisitRepository {
         checkOutOfficerName: null,
         cardReturned: false,
         checkOutNotes: '',
-        notes: draft.notes.trim(),
+        notes: resolvedNotes,
         updatedAt: now,
       );
     }
@@ -438,9 +460,21 @@ class SupabaseVisitRepository implements VisitRepository {
     final resolvedName = draft.visitorName.trim().isNotEmpty
         ? draft.visitorName.trim()
         : 'Tim ${draft.companyName.trim()}';
+    final resolvedHostTarget = draft.hostTarget.trim().isNotEmpty
+        ? draft.hostTarget.trim()
+        : draft.visitPurpose.trim();
     final resolvedPurpose = draft.visitPurpose.trim().isNotEmpty
         ? draft.visitPurpose.trim()
-        : 'Darurat: ${draft.emergencyCategory.trim()}';
+        : (draft.hostTarget.trim().isNotEmpty
+            ? draft.hostTarget.trim()
+            : 'Darurat: ${draft.emergencyCategory.trim()}');
+    final letterNum = draft.assignmentLetterNumber.trim();
+    final baseNotes = draft.notes.trim();
+    final resolvedNotes = letterNum.isEmpty
+        ? baseNotes
+        : (baseNotes.isEmpty
+            ? 'No. Surat Tugas/Undangan: $letterNum'
+            : 'No. Surat Tugas/Undangan: $letterNum · $baseNotes');
 
     final res = await _client.rpc(
       'checkin_visitor_visit',
@@ -454,7 +488,7 @@ class SupabaseVisitRepository implements VisitRepository {
         'p_person_count': draft.personCount.clamp(1, 500),
         'p_vehicle_type': draft.vehicleType.trim(),
         'p_vehicle_plate': draft.vehiclePlate.trim().toUpperCase(),
-        'p_host_target': draft.hostTarget.trim(),
+        'p_host_target': resolvedHostTarget,
         'p_visit_purpose': resolvedPurpose,
         'p_escort_name': draft.escortName.trim(),
         'p_participant_list': draft.participantList.trim(),
@@ -472,7 +506,7 @@ class SupabaseVisitRepository implements VisitRepository {
         'p_assignment_letter_photo_path': draft.assignmentLetterPhotoPath,
         'p_check_in_officer_id': officer.uid,
         'p_check_in_officer_name': officer.name,
-        'p_notes': draft.notes.trim(),
+        'p_notes': resolvedNotes,
       },
     );
     return Visit.fromSupabase(Map<String, dynamic>.from(res as Map));

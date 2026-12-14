@@ -15,12 +15,14 @@ import '../../widgets/live_camera/live_camera_dialog.dart';
 import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visitor_card_badge.dart';
 
-/// Unified 2-Mode Check-In for Digital Office Visitor Management System:
-/// 1) Kunjungan Tamu (Perorangan & Rombongan / Instansi): compact for 1 person,
-///    auto-expands group fields & Kartu Kolektif toggle when `jumlah_orang > 1`,
-///    plus optional surat tugas toggle for solo official visits.
-/// 2) Darurat (Fast-Track): Medis, Damkar, Aparat Keamanan, Gangguan Teknis,
-///    VIP Mendadak; cards OR Bypass Tanpa Kartu.
+/// Dynamic 3-Mode Check-In for Digital Office Visitor Management System:
+/// 1) Mode Reguler (default): Nama, No. HP, Nopol, Tujuan, Keperluan, Identitas, Foto Wajah,
+///    Nomor Kartu Visitor (wajib); Pendamping & Jumlah Orang opsional via toggle.
+/// 2) Mode Instansi: Nama Instansi, Nomor/Unggah Surat Tugas/Undangan, Perwakilan, No. HP,
+///    Nopol, Tujuan, Keperluan, Pendamping/LO (wajib), Kartu Visitor Khusus (wajib),
+///    Toggle Jumlah Orang otomatis aktif, Identitas perwakilan wajib, Foto Wajah disarankan.
+/// 3) Mode Darurat: Minimalis & cepat — Nama Petugas/Unit, Asal Unit/Instansi, Alasan/Lokasi
+///    wajib; Nopol, Jumlah Orang, Pendamping opsional; bypass identitas, foto, & kartu (DARURAT).
 class CheckInScreen extends StatefulWidget {
   const CheckInScreen({
     super.key,
@@ -43,7 +45,6 @@ class CheckInScreen extends StatefulWidget {
 
 class _CheckInScreenState extends State<CheckInScreen> {
   static const List<String> _vehicleTypes = [
-    'Tanpa Kendaraan',
     'Motor',
     'Mobil',
     'Pick-up / Mobil Box',
@@ -51,6 +52,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     'Bus / Minibus',
     'Ambulans / Damkar / Dinas',
     'Sepeda',
+    'Tanpa Kendaraan',
     'Lainnya',
   ];
 
@@ -62,12 +64,20 @@ class _CheckInScreenState extends State<CheckInScreen> {
     'Direksi / Manajemen',
   ];
 
-  static const List<IdentityType> _allIdTypes = [
+  static const List<IdentityType> _regulerIdTypes = [
     IdentityType.ktp,
     IdentityType.sim,
     IdentityType.paspor,
-    IdentityType.idCard,
     IdentityType.kartuPelajar,
+    IdentityType.lainnya,
+  ];
+
+  static const List<IdentityType> _instansiIdTypes = [
+    IdentityType.ktp,
+    IdentityType.sim,
+    IdentityType.paspor,
+    IdentityType.kartuPelajar,
+    IdentityType.idCard,
     IdentityType.lainnya,
   ];
 
@@ -87,6 +97,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   final _hostTargetCtrl = TextEditingController();
   final _purposeCtrl = TextEditingController();
   final _escortNameCtrl = TextEditingController();
+  final _letterNumberCtrl = TextEditingController();
   final _participantListCtrl = TextEditingController();
   final _idTypeOtherCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
@@ -94,16 +105,18 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   final ImagePicker _picker = ImagePicker();
 
-  bool _isEmergencyMode = false;
-  bool _showOfficialExtras = false;
+  VisitCategory _category = VisitCategory.reguler;
   String _emergencyCategory = '';
-  String _vehicleType = 'Tanpa Kendaraan';
+  String _vehicleType = 'Motor';
   IdentityType _idType = IdentityType.ktp;
   bool _idVerifiedVisually = false;
   bool _privacyConsent = false;
   bool _isSuspiciousReview = false;
-  bool _isCollectiveCard = false;
-  bool _bypassCard = true;
+
+  // Dynamic per-mode toggles
+  bool _enablePersonCount = false; // Reguler: OFF, Instansi: ON, Darurat: OFF
+  bool _enableEscort = false; // Reguler: OFF, Instansi: ALWAYS ON, Darurat: OFF
+  bool _isCollectiveCard = false; // Instansi: ON by default (min 1 special card)
 
   final List<String> _selectedCardIds = [];
   Uint8List? _facePhotoBytes;
@@ -112,11 +125,32 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   bool _submitting = false;
   bool _submittingSuspicious = false;
-  VisitValidationResult? _validation;
+  bool _showFieldErrors = false;
+
+  late final List<TextEditingController> _reactiveControllers;
 
   @override
   void initState() {
     super.initState();
+    _reactiveControllers = [
+      _visitorNameCtrl,
+      _companyNameCtrl,
+      _positionTitleCtrl,
+      _phoneCtrl,
+      _personCountCtrl,
+      _vehiclePlateCtrl,
+      _hostTargetCtrl,
+      _purposeCtrl,
+      _escortNameCtrl,
+      _letterNumberCtrl,
+      _participantListCtrl,
+      _idTypeOtherCtrl,
+      _notesCtrl,
+      _suspicionReasonCtrl,
+    ];
+    for (final ctrl in _reactiveControllers) {
+      ctrl.addListener(_onInputChanged);
+    }
     CameraConnectionStore.instance.addListener(_onCameraStoreChanged);
     CameraConnectionStore.instance.ensureLoaded();
   }
@@ -124,29 +158,32 @@ class _CheckInScreenState extends State<CheckInScreen> {
   @override
   void dispose() {
     CameraConnectionStore.instance.removeListener(_onCameraStoreChanged);
-    _visitorNameCtrl.dispose();
-    _companyNameCtrl.dispose();
-    _positionTitleCtrl.dispose();
-    _phoneCtrl.dispose();
-    _personCountCtrl.dispose();
-    _vehiclePlateCtrl.dispose();
-    _hostTargetCtrl.dispose();
-    _purposeCtrl.dispose();
-    _escortNameCtrl.dispose();
-    _participantListCtrl.dispose();
-    _idTypeOtherCtrl.dispose();
-    _notesCtrl.dispose();
-    _suspicionReasonCtrl.dispose();
+    for (final ctrl in _reactiveControllers) {
+      ctrl.removeListener(_onInputChanged);
+      ctrl.dispose();
+    }
     super.dispose();
+  }
+
+  void _onInputChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onCameraStoreChanged() {
     if (mounted) setState(() {});
   }
 
-  int get _personCount {
+  int get _effectivePersonCount {
+    if (!_enablePersonCount) return 1;
     final v = int.tryParse(_personCountCtrl.text.trim()) ?? 1;
     return v.clamp(1, 500);
+  }
+
+  String get _effectiveEscortName {
+    if (_category == VisitCategory.instansi) {
+      return _escortNameCtrl.text.trim();
+    }
+    return _enableEscort ? _escortNameCtrl.text.trim() : '';
   }
 
   List<VisitorCard> get _availableCards =>
@@ -157,34 +194,59 @@ class _CheckInScreenState extends State<CheckInScreen> {
     return _selectedCardIds.map((id) => map[id]).whereType<VisitorCard>().toList();
   }
 
-  bool get _isGroup => !_isEmergencyMode && _personCount > 1;
-
-  VisitCategory get _effectiveCategory {
-    if (_isEmergencyMode) return VisitCategory.darurat;
-    return _personCount > 1 ? VisitCategory.instansi : VisitCategory.reguler;
-  }
-
   bool get _needsExactCardCount =>
-      !_isEmergencyMode && (!_isGroup || !_isCollectiveCard);
+      _category == VisitCategory.reguler ||
+      (_category == VisitCategory.instansi && !_isCollectiveCard);
 
-  void _switchMode({required bool emergency}) {
-    if (_isEmergencyMode == emergency) return;
+  void _switchCategory(VisitCategory next) {
+    if (_category == next) return;
     setState(() {
-      _isEmergencyMode = emergency;
-      _validation = null;
+      _category = next;
+      _showFieldErrors = false;
       _selectedCardIds.clear();
 
-      if (emergency) {
-        _bypassCard = true;
-        _isCollectiveCard = false;
-        _isSuspiciousReview = false;
-        if (_escortNameCtrl.text.trim().isEmpty) {
-          _escortNameCtrl.text = widget.currentUser.name;
+      switch (next) {
+        case VisitCategory.reguler:
+          _enablePersonCount = false;
+          _personCountCtrl.text = '1';
+          _enableEscort = false;
+          _isCollectiveCard = false;
+          if (!_regulerIdTypes.contains(_idType)) {
+            _idType = IdentityType.ktp;
+          }
+        case VisitCategory.instansi:
+          _enablePersonCount = true;
+          final current = int.tryParse(_personCountCtrl.text.trim()) ?? 1;
+          if (current <= 1) {
+            _personCountCtrl.text = '2';
+          }
+          _enableEscort = true;
+          _isCollectiveCard = true;
+          if (!_instansiIdTypes.contains(_idType)) {
+            _idType = IdentityType.ktp;
+          }
+        case VisitCategory.darurat:
+          _enablePersonCount = false;
+          _personCountCtrl.text = '1';
+          _enableEscort = false;
+          _isCollectiveCard = false;
+          _isSuspiciousReview = false;
+      }
+    });
+  }
+
+  void _togglePersonCount(bool enabled) {
+    setState(() {
+      _enablePersonCount = enabled;
+      if (!enabled) {
+        _personCountCtrl.text = '1';
+        if (_needsExactCardCount && _selectedCardIds.length > 1) {
+          _selectedCardIds.removeRange(1, _selectedCardIds.length);
         }
       } else {
-        _bypassCard = false;
-        if (_personCount == 1) {
-          _isCollectiveCard = false;
+        final current = int.tryParse(_personCountCtrl.text.trim()) ?? 1;
+        if (current <= 1) {
+          _personCountCtrl.text = '2';
         }
       }
     });
@@ -194,32 +256,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final clamped = next.clamp(1, 500);
     setState(() {
       _personCountCtrl.text = '$clamped';
-      if (clamped == 1) {
-        _isCollectiveCard = false;
-      }
       if (_needsExactCardCount && _selectedCardIds.length > clamped) {
         _selectedCardIds.removeRange(clamped, _selectedCardIds.length);
       }
-      _validation = null;
-    });
-  }
-
-  void _onPersonCountTextChanged() {
-    setState(() {
-      final count = _personCount;
-      if (count == 1) {
-        _isCollectiveCard = false;
-      }
-      if (_needsExactCardCount && _selectedCardIds.length > count) {
-        _selectedCardIds.removeRange(count, _selectedCardIds.length);
-      }
-      _validation = null;
     });
   }
 
   void _selectSingleCardFromDropdown(String? cardId) {
     setState(() {
-      _validation = null;
       _selectedCardIds.clear();
       if (cardId != null && cardId.isNotEmpty) {
         _selectedCardIds.add(cardId);
@@ -230,10 +274,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
   void _addCardFromDropdown(String? cardId) {
     if (cardId == null || cardId.isEmpty) return;
     setState(() {
-      _validation = null;
       if (!_selectedCardIds.contains(cardId) && _selectedCardIds.length < 50) {
         _selectedCardIds.add(cardId);
-        if (_needsExactCardCount && _selectedCardIds.length > _personCount) {
+        if (_needsExactCardCount &&
+            _selectedCardIds.length > _effectivePersonCount) {
+          _enablePersonCount = true;
           _personCountCtrl.text = '${_selectedCardIds.length}';
         }
       }
@@ -242,16 +287,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   void _removeSelectedCard(String cardId) {
     setState(() {
-      _validation = null;
       _selectedCardIds.remove(cardId);
     });
   }
 
   void _autoPickCards() {
-    final target = _personCount.clamp(1, 50);
+    final target = _effectivePersonCount.clamp(1, 50);
     final picked = _availableCards.take(target).map((c) => c.id).toList();
     setState(() {
-      _validation = null;
       _selectedCardIds
         ..clear()
         ..addAll(picked);
@@ -286,7 +329,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
           title: _facePhotoBytes == null
               ? 'Ambil Foto Wajah (Live Kamera)'
               : 'Ambil Ulang Foto Wajah',
-          subtitle: 'Pastikan wajah pengunjung terlihat jelas lalu tekan Ambil Foto.',
+          subtitle:
+              'Pastikan wajah pengunjung terlihat jelas lalu tekan Ambil Foto.',
           preferFrontCamera: true,
         );
       } else {
@@ -300,10 +344,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         }
       }
       if (bytes == null || !mounted) return;
-      setState(() {
-        _facePhotoBytes = bytes;
-        _validation = null;
-      });
+      setState(() => _facePhotoBytes = bytes);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -319,8 +360,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
       if (fromCamera) {
         bytes = await LiveCameraDialog.capturePhoto(
           context,
-          title: 'Foto Surat Tugas / SPK',
-          subtitle: 'Arahkan kamera ke dokumen surat tugas lalu tekan Ambil Foto.',
+          title: 'Foto Surat Tugas / Undangan',
+          subtitle:
+              'Arahkan kamera ke dokumen surat tugas/undangan lalu tekan Ambil Foto.',
           preferFrontCamera: false,
         );
       } else {
@@ -352,11 +394,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   String _buildSuspiciousSummary() {
     return SuspiciousReport.buildCopiedSummary(
-      categoryLabel: _effectiveCategory.label,
+      categoryLabel: _category.label,
       visitorName: _visitorNameCtrl.text,
       companyName: _companyNameCtrl.text,
       phoneNumber: _phoneCtrl.text,
-      personCount: _personCount,
+      personCount: _effectivePersonCount,
       vehicleType: _vehicleType,
       vehiclePlate: _vehiclePlateCtrl.text,
       hostTarget: _hostTargetCtrl.text,
@@ -379,13 +421,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
   }
 
-  Future<void> _selectValidationPhoto() async {
+  void _selectValidationPhoto() {
     setState(() {
       _isSuspiciousReview = false;
       final next = !(_idVerifiedVisually && _privacyConsent);
       _idVerifiedVisually = next;
       _privacyConsent = next;
-      _validation = null;
     });
   }
 
@@ -394,7 +435,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
       _isSuspiciousReview = true;
       _idVerifiedVisually = false;
       _privacyConsent = false;
-      _validation = null;
     });
     await _copySuspiciousSummary(silent: true);
     if (mounted) {
@@ -484,11 +524,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
       final summary = _buildSuspiciousSummary();
       await widget.services.suspiciousReportRepository.createReport(
         forcedId: reportId,
-        visitCategory: _effectiveCategory.value,
+        visitCategory: _category.value,
         visitorName: _visitorNameCtrl.text,
         companyName: _companyNameCtrl.text,
         phoneNumber: _phoneCtrl.text,
-        personCount: _personCount,
+        personCount: _effectivePersonCount,
         vehicleType: _vehicleType,
         vehiclePlate: _vehiclePlateCtrl.text,
         hostTarget: _hostTargetCtrl.text,
@@ -525,56 +565,75 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
   }
 
-  Future<void> _submit() async {
-    final effectiveCategory = _effectiveCategory;
-    final chosenCards = (_isEmergencyMode && _bypassCard)
-        ? const <VisitorCard>[]
-        : _selectedCards;
+  VisitDraft _buildCurrentDraft({
+    String? facePhotoPath,
+    String? assignmentLetterPhotoPath,
+  }) {
+    final isDarurat = _category == VisitCategory.darurat;
+    final chosenCards = isDarurat ? const <VisitorCard>[] : _selectedCards;
     final chosenIds = chosenCards.map((c) => c.id).toList();
     final chosenNums = chosenCards.map((c) => c.cardNumber).toList();
 
-    final preDraft = VisitDraft(
-      visitCategory: effectiveCategory,
-      emergencyCategory: _emergencyCategory,
+    final emergencyLocationReason = _hostTargetCtrl.text.trim();
+    final emergencyCategoryResolved = _emergencyCategory.trim().isNotEmpty
+        ? _emergencyCategory.trim()
+        : 'Darurat';
+
+    return VisitDraft(
+      visitCategory: _category,
+      emergencyCategory: isDarurat ? emergencyCategoryResolved : '',
       visitorName: _visitorNameCtrl.text,
       companyName: _companyNameCtrl.text,
-      positionTitle: _positionTitleCtrl.text,
-      phoneNumber: _phoneCtrl.text,
-      personCount: _personCount,
-      vehicleType: _vehicleType,
+      positionTitle:
+          _category == VisitCategory.instansi ? _positionTitleCtrl.text : '',
+      phoneNumber: isDarurat ? '' : _phoneCtrl.text,
+      personCount: _effectivePersonCount,
+      vehicleType: isDarurat && _vehiclePlateCtrl.text.trim().isEmpty
+          ? ''
+          : _vehicleType,
       vehiclePlate: _vehiclePlateCtrl.text,
-      hostTarget: _hostTargetCtrl.text,
-      visitPurpose: _isEmergencyMode
-          ? (_purposeCtrl.text.trim().isEmpty
-              ? 'Darurat: $_emergencyCategory'
-              : _purposeCtrl.text)
+      hostTarget:
+          isDarurat ? emergencyLocationReason : _hostTargetCtrl.text,
+      visitPurpose: isDarurat
+          ? emergencyLocationReason
           : _purposeCtrl.text,
-      escortName: _escortNameCtrl.text,
-      participantList: _participantListCtrl.text,
+      escortName: _effectiveEscortName,
+      participantList:
+          _category == VisitCategory.instansi ? _participantListCtrl.text : '',
       guaranteedIdType: _idType,
       guaranteedIdTypeOther: _idTypeOtherCtrl.text,
-      idVerifiedVisually: _idVerifiedVisually,
-      privacyConsent: _privacyConsent,
+      idVerifiedVisually: isDarurat ? false : _idVerifiedVisually,
+      privacyConsent: isDarurat ? false : _privacyConsent,
       isCollectiveCard:
-          effectiveCategory == VisitCategory.instansi && _isCollectiveCard,
-      bypassCard: _isEmergencyMode && _bypassCard,
+          _category == VisitCategory.instansi && _isCollectiveCard,
+      bypassCard: isDarurat,
       visitorCardId: chosenIds.isEmpty ? '' : chosenIds.first,
-      visitorCardNumber: chosenNums.isEmpty ? '' : chosenNums.first,
+      visitorCardNumber:
+          isDarurat ? 'DARURAT' : (chosenNums.isEmpty ? '' : chosenNums.first),
       visitorCardIds: chosenIds,
       visitorCardNumbers: chosenNums,
-      hasFacePhoto: _facePhotoBytes != null,
+      facePhotoPath: facePhotoPath,
+      assignmentLetterPhotoPath: assignmentLetterPhotoPath,
+      assignmentLetterNumber:
+          _category == VisitCategory.instansi ? _letterNumberCtrl.text : '',
+      hasFacePhoto: !isDarurat && _facePhotoBytes != null,
+      hasAssignmentLetterPhoto: _category == VisitCategory.instansi &&
+          _assignmentLetterBytes != null,
       notes: _notesCtrl.text,
     );
+  }
 
+  Future<void> _submit() async {
+    final preDraft = _buildCurrentDraft();
     final result = VisitValidator.validateDraft(preDraft);
     if (!result.isValid) {
-      setState(() => _validation = result);
+      setState(() => _showFieldErrors = true);
       return;
     }
 
     setState(() {
       _submitting = true;
-      _validation = null;
+      _showFieldErrors = false;
     });
 
     try {
@@ -582,14 +641,15 @@ class _CheckInScreenState extends State<CheckInScreen> {
       String? facePath;
       String? letterPath;
 
-      if (_facePhotoBytes != null) {
+      if (_category != VisitCategory.darurat && _facePhotoBytes != null) {
         facePath = await widget.services.imageStorageRepository.uploadEvidence(
           visitId: visitId,
           type: EvidenceType.fotoWajah,
           rawBytes: _facePhotoBytes!,
         );
       }
-      if (_assignmentLetterBytes != null) {
+      if (_category == VisitCategory.instansi &&
+          _assignmentLetterBytes != null) {
         letterPath =
             await widget.services.imageStorageRepository.uploadEvidence(
           visitId: visitId,
@@ -598,34 +658,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
         );
       }
 
-      final finalDraft = VisitDraft(
-        visitCategory: preDraft.visitCategory,
-        emergencyCategory: preDraft.emergencyCategory,
-        visitorName: preDraft.visitorName,
-        companyName: preDraft.companyName,
-        positionTitle: preDraft.positionTitle,
-        phoneNumber: preDraft.phoneNumber,
-        personCount: preDraft.personCount,
-        vehicleType: preDraft.vehicleType,
-        vehiclePlate: preDraft.vehiclePlate,
-        hostTarget: preDraft.hostTarget,
-        visitPurpose: preDraft.visitPurpose,
-        escortName: preDraft.escortName,
-        participantList: preDraft.participantList,
-        guaranteedIdType: preDraft.guaranteedIdType,
-        guaranteedIdTypeOther: preDraft.guaranteedIdTypeOther,
-        idVerifiedVisually: preDraft.idVerifiedVisually,
-        privacyConsent: preDraft.privacyConsent,
-        isCollectiveCard: preDraft.isCollectiveCard,
-        bypassCard: preDraft.bypassCard,
-        visitorCardId: preDraft.visitorCardId,
-        visitorCardNumber: preDraft.visitorCardNumber,
-        visitorCardIds: preDraft.visitorCardIds,
-        visitorCardNumbers: preDraft.visitorCardNumbers,
+      final finalDraft = _buildCurrentDraft(
         facePhotoPath: facePath,
         assignmentLetterPhotoPath: letterPath,
-        hasFacePhoto: facePath != null,
-        notes: preDraft.notes,
       );
 
       final savedVisit = await widget.services.visitRepository.checkIn(
@@ -640,7 +675,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         SnackBar(
           content: Text(
             savedVisit.hasVisitorCard
-                ? 'Check-In berhasil · Kartu ${savedVisit.allCardsSummary} aktif'
+                ? 'Check-In ${savedVisit.visitCategory.label} berhasil · Kartu ${savedVisit.allCardsSummary} aktif'
                 : 'Check-In ${savedVisit.visitCategory.label} tercatat (${savedVisit.displayCardTag})',
           ),
         ),
@@ -662,197 +697,219 @@ class _CheckInScreenState extends State<CheckInScreen> {
     _companyNameCtrl.clear();
     _positionTitleCtrl.clear();
     _phoneCtrl.clear();
-    _personCountCtrl.text = '1';
+    _personCountCtrl.text = _category == VisitCategory.instansi ? '2' : '1';
     _vehiclePlateCtrl.clear();
     _hostTargetCtrl.clear();
     _purposeCtrl.clear();
     _escortNameCtrl.clear();
+    _letterNumberCtrl.clear();
     _participantListCtrl.clear();
     _idTypeOtherCtrl.clear();
     _notesCtrl.clear();
     _suspicionReasonCtrl.clear();
     setState(() {
       _emergencyCategory = '';
-      _vehicleType = 'Tanpa Kendaraan';
+      _vehicleType = 'Motor';
       _idType = IdentityType.ktp;
       _idVerifiedVisually = false;
       _privacyConsent = false;
       _isSuspiciousReview = false;
-      _showOfficialExtras = false;
-      _isCollectiveCard = false;
-      _bypassCard = _isEmergencyMode;
+      _enablePersonCount = _category == VisitCategory.instansi;
+      _enableEscort = _category == VisitCategory.instansi;
+      _isCollectiveCard = _category == VisitCategory.instansi;
       _selectedCardIds.clear();
       _facePhotoBytes = null;
       _assignmentLetterBytes = null;
       _suspiciousIdPhotoBytes = null;
-      _validation = null;
+      _showFieldErrors = false;
     });
+  }
+
+  List<String> _missingFieldLabels(Map<String, String> fieldErrors) {
+    const labelMap = <String, String>{
+      'companyName': 'Instansi / Unit Asal',
+      'visitorName': 'Nama',
+      'phoneNumber': 'No. HP',
+      'vehiclePlate': 'Nopol',
+      'hostTarget': 'Tujuan / Lokasi',
+      'visitPurpose': 'Keperluan',
+      'escortName': 'Pendamping / LO',
+      'assignmentLetter': 'Surat Tugas / Undangan',
+      'guaranteedIdTypeOther': 'Jenis Identitas Lainnya',
+      'idVerifiedVisually': 'Validasi Foto / Identitas',
+      'privacyConsent': 'Validasi Foto / Persetujuan',
+      'facePhoto': 'Foto Wajah',
+      'visitorCard': 'Nomor Kartu Visitor',
+      'personCount': 'Jumlah Orang',
+    };
+    final labels = <String>[];
+    for (final key in fieldErrors.keys) {
+      final label = labelMap[key];
+      if (label != null && !labels.contains(label)) {
+        labels.add(label);
+      }
+    }
+    return labels;
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
-    final errors = _validation?.fieldErrors ?? const <String, String>{};
+    final liveValidation = VisitValidator.validateDraft(_buildCurrentDraft());
+    final displayedErrors =
+        _showFieldErrors ? liveValidation.fieldErrors : const <String, String>{};
+    final canSubmit = !_submitting && liveValidation.isValid;
+    final missingLabels = _missingFieldLabels(liveValidation.fieldErrors);
 
     return PosPageLayout(
       title: 'Check-In Tamu Digital',
       subtitle:
-          'Pilih mode Check-In: Kunjungan Tamu (perorangan/rombongan) atau Darurat (Fast-Track).',
+          'Pilih kategori kunjungan (Reguler, Instansi, atau Darurat) — form dan validasi menyesuaikan otomatis.',
       children: [
-        // 2 Mode Selector
+        // 3 Dynamic Mode Selector
         _buildModeSelector(context),
         const SizedBox(height: 16),
 
-              if (_validation != null && !_validation!.isValid) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: p.dangerTint,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusControl),
-                    border: Border.all(color: p.danger.withValues(alpha: 0.35)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(LucideIcons.triangleAlert, size: 18, color: p.danger),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _validation!.summaryMessage ?? 'Data belum lengkap',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: p.danger,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
+        // Render mode-specific form body
+        if (_category == VisitCategory.reguler)
+          ..._buildRegulerForm(context, displayedErrors)
+        else if (_category == VisitCategory.instansi)
+          ..._buildInstansiForm(context, displayedErrors)
+        else
+          ..._buildDaruratForm(context, displayedErrors),
+
+        const SizedBox(height: 20),
+
+        // Submit bar with real-time required-field gating
+        if (!_isSuspiciousReview) ...[
+          if (!liveValidation.isValid && missingLabels.isNotEmpty) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: p.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+                border: Border.all(color: p.border),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(LucideIcons.info, size: 16, color: p.textMuted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Lengkapi dulu untuk mengaktifkan tombol simpan: ${missingLabels.join(', ')}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: p.textSecondary,
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-              ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 520;
+              final resetBtn = OutlinedButton(
+                onPressed: _submitting ? null : _resetForm,
+                child: const Text('Reset form'),
+              );
+              final submitBtn = FilledButton.icon(
+                onPressed: canSubmit ? _submit : null,
+                style: _category == VisitCategory.darurat
+                    ? FilledButton.styleFrom(
+                        backgroundColor: p.danger,
+                        foregroundColor: Colors.white,
+                      )
+                    : null,
+                icon: _submitting
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _category == VisitCategory.darurat
+                              ? Colors.white
+                              : p.accentOn,
+                        ),
+                      )
+                    : Icon(
+                        _category == VisitCategory.darurat
+                            ? LucideIcons.siren
+                            : LucideIcons.check,
+                        size: 16,
+                      ),
+                label: Text(_submitLabel),
+              );
 
-              // Render mode-specific form body
-              if (!_isEmergencyMode)
-                ..._buildVisitorForm(context, errors)
-              else
-                ..._buildDaruratForm(context, errors),
-
-              const SizedBox(height: 24),
-
-              // Submit bar
-              if (!_isSuspiciousReview)
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final compact = constraints.maxWidth < 520;
-                    final resetBtn = OutlinedButton(
-                      onPressed: _submitting ? null : _resetForm,
-                      child: const Text('Reset form'),
-                    );
-                    final submitBtn = FilledButton.icon(
-                      onPressed: _submitting ? null : _submit,
-                      style: _isEmergencyMode
-                          ? FilledButton.styleFrom(
-                              backgroundColor: p.danger,
-                              foregroundColor: Colors.white,
-                            )
-                          : null,
-                      icon: _submitting
-                          ? SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: _isEmergencyMode
-                                    ? Colors.white
-                                    : p.accentOn,
-                              ),
-                            )
-                          : Icon(
-                              _isEmergencyMode
-                                  ? LucideIcons.siren
-                                  : LucideIcons.check,
-                              size: 16,
-                            ),
-                      label: Text(_submitLabel),
-                    );
-
-                    if (compact) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          submitBtn,
-                          const SizedBox(height: 10),
-                          resetBtn,
-                        ],
-                      );
-                    }
-                    return Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        resetBtn,
-                        const SizedBox(width: 12),
-                        submitBtn,
-                      ],
-                    );
-                  },
-                ),
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    submitBtn,
+                    const SizedBox(height: 10),
+                    resetBtn,
+                  ],
+                );
+              }
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  resetBtn,
+                  const SizedBox(width: 12),
+                  submitBtn,
+                ],
+              );
+            },
+          ),
+        ],
       ],
     );
   }
 
   String get _submitLabel {
-    if (_isEmergencyMode) {
-      return _bypassCard
-          ? 'Catat Check-In Darurat (Bypass)'
-          : 'Catat Darurat & Pinjamkan ${_selectedCards.length} Kartu';
+    if (_category == VisitCategory.darurat) {
+      return 'Catat Check-In Darurat (Bypass)';
     }
-    if (_isGroup && _isCollectiveCard) {
-      return _selectedCards.isEmpty
-          ? 'Check-In Rombongan (Tanpa Kartu Satuan)'
-          : 'Check-In Rombongan (Kartu Kolektif)';
+    if (_category == VisitCategory.instansi) {
+      return _selectedCards.length > 1
+          ? 'Simpan Instansi & ${_selectedCards.length} Kartu'
+          : 'Simpan Check-In Instansi';
     }
     return _selectedCards.length > 1
         ? 'Check-In & Pinjamkan ${_selectedCards.length} Kartu'
-        : 'Simpan Check-In';
+        : 'Simpan Check-In Reguler';
   }
 
   Widget _buildModeSelector(BuildContext context) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
-    const modes = [
-      (
-        emergency: false,
-        title: 'Kunjungan Tamu',
-        subtitle: 'Perorangan, rombongan, atau instansi',
-        icon: LucideIcons.users,
-      ),
-      (
-        emergency: true,
-        title: 'Darurat (Fast-Track)',
-        subtitle: 'Medis, Damkar, Polisi, Kritis, VIP',
-        icon: LucideIcons.siren,
-      ),
-    ];
-
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 520 ? 2 : 1;
+        final cols = constraints.maxWidth >= 680 ? 3 : 1;
         const gap = 10.0;
         final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
         return Wrap(
           spacing: gap,
           runSpacing: gap,
-          children: modes.map((mode) {
-            final selected = _isEmergencyMode == mode.emergency;
-            final isDarurat = mode.emergency;
+          children: VisitCategory.values.map((cat) {
+            final selected = _category == cat;
+            final isDarurat = cat == VisitCategory.darurat;
             final accentColor = isDarurat ? p.danger : p.accent;
             final accentTint = isDarurat ? p.dangerTint : p.accentTint;
             final accentInk = isDarurat ? p.danger : p.accentInk;
+            final icon = switch (cat) {
+              VisitCategory.reguler => LucideIcons.userCheck,
+              VisitCategory.instansi => LucideIcons.landmark,
+              VisitCategory.darurat => LucideIcons.siren,
+            };
             return SizedBox(
               width: width,
               child: InkWell(
-                onTap: () => _switchMode(emergency: mode.emergency),
+                onTap: () => _switchCategory(cat),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   padding: const EdgeInsets.all(14),
@@ -867,7 +924,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   child: Row(
                     children: [
                       Icon(
-                        mode.icon,
+                        icon,
                         size: 18,
                         color: selected ? accentInk : p.textMuted,
                       ),
@@ -877,7 +934,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              mode.title,
+                              cat.label,
                               style: textTheme.titleSmall?.copyWith(
                                 color: selected ? accentInk : p.textPrimary,
                                 fontWeight: FontWeight.w600,
@@ -885,7 +942,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              mode.subtitle,
+                              cat.subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: textTheme.labelSmall,
@@ -905,26 +962,18 @@ class _CheckInScreenState extends State<CheckInScreen> {
   }
 
   // ===========================================================================
-  // MODE 1: KUNJUNGAN TAMU (PERORANGAN & ROMBONGAN / INSTANSI)
+  // MODE 1: REGULER (DEFAULT)
   // ===========================================================================
-  List<Widget> _buildVisitorForm(
+  List<Widget> _buildRegulerForm(
     BuildContext context,
     Map<String, String> errors,
   ) {
     final p = context.palette;
-    final textTheme = Theme.of(context).textTheme;
-    final isGroup = _isGroup;
-    final showOfficialFields = isGroup ||
-        _showOfficialExtras ||
-        _assignmentLetterBytes != null ||
-        _positionTitleCtrl.text.trim().isNotEmpty;
 
     return [
       _FormSection(
-        title: 'Identitas & kontak pengunjung',
-        subtitle: isGroup
-            ? 'Mode Rombongan ($_personCount orang) — catat penanggung jawab & info instansi bila ada'
-            : 'Data tamu perorangan atau rombongan (naikkan jumlah orang jika lebih dari 1 tamu)',
+        title: 'Identitas & kendaraan tamu',
+        subtitle: 'Tamu umum, kurir, vendor, atau pelamar kerja',
         child: Column(
           children: [
             _ResponsivePair(
@@ -932,12 +981,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 controller: _visitorNameCtrl,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  labelText: isGroup
-                      ? 'Nama penanggung jawab / ketua *'
-                      : 'Nama pengunjung *',
-                  hintText: isGroup
-                      ? 'Ketua rombongan / koordinator'
-                      : 'Nama lengkap sesuai identitas',
+                  labelText: 'Nama lengkap *',
+                  hintText: 'Nama lengkap sesuai identitas',
                   errorText: errors['visitorName'],
                 ),
               ),
@@ -947,25 +992,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 textInputAction: TextInputAction.next,
                 style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
                 decoration: InputDecoration(
-                  labelText: isGroup ? 'No. HP penanggung jawab *' : 'No. HP *',
+                  labelText: 'Nomor HP *',
                   hintText: '081234567890',
                   errorText: errors['phoneNumber'],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _ResponsivePair(
-              left: _buildPersonStepperField(
-                context,
-                label: 'Jumlah orang *',
-                errorText: errors['personCount'],
-              ),
-              right: TextField(
-                controller: _companyNameCtrl,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Asal perusahaan / instansi (opsional)',
-                  hintText: 'Contoh: PT Karya Mandiri / Dinas / Pribadi',
                 ),
               ),
             ),
@@ -974,25 +1003,50 @@ class _CheckInScreenState extends State<CheckInScreen> {
               left: DropdownButtonFormField<String>(
                 initialValue: _vehicleType,
                 decoration: const InputDecoration(
-                  labelText: 'Jenis kendaraan (opsional)',
+                  labelText: 'Jenis kendaraan',
                 ),
                 items: _vehicleTypes
                     .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                     .toList(),
                 onChanged: (v) {
-                  if (v != null) setState(() => _vehicleType = v);
+                  if (v == null) return;
+                  setState(() {
+                    _vehicleType = v;
+                    if (v == 'Tanpa Kendaraan' &&
+                        _vehiclePlateCtrl.text.trim().isEmpty) {
+                      _vehiclePlateCtrl.text = '-';
+                    }
+                  });
                 },
               ),
               right: TextField(
                 controller: _vehiclePlateCtrl,
-                enabled: _vehicleType != 'Tanpa Kendaraan',
                 textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.next,
                 style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
-                decoration: const InputDecoration(
-                  labelText: 'Nomor Polisi / Nopol (opsional)',
-                  hintText: 'B 1234 XYZ',
+                decoration: InputDecoration(
+                  labelText: 'Nomor Polisi (Nopol) *',
+                  hintText: 'B 1234 XYZ (isi - jika tanpa kendaraan)',
+                  errorText: errors['vehiclePlate'],
                 ),
               ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _companyNameCtrl,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Asal perusahaan / instansi (opsional)',
+                hintText: 'Contoh: PT Karya Mandiri / Pribadi',
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildPersonCountToggleBlock(
+              context,
+              title: 'Lebih dari 1 orang? (Jumlah Orang)',
+              subtitleOff: 'Nonaktif — otomatis tercatat 1 orang',
+              subtitleOn: 'Aktif — masukkan jumlah tamu yang datang bersama',
+              errorText: errors['personCount'],
             ),
           ],
         ),
@@ -1000,8 +1054,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
       const SizedBox(height: 16),
 
       _FormSection(
-        title: 'Tujuan & keperluan kunjungan',
-        subtitle: 'Orang atau divisi yang dituju serta pendamping internal',
+        title: 'Tujuan, keperluan & pendamping',
+        subtitle: 'Orang atau divisi yang dituju dan keperluan kunjungan',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1021,17 +1075,321 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 controller: _hostTargetCtrl,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  labelText: 'Tujuan / PIC (orang atau divisi) *',
-                  hintText: 'Contoh: Bpk. Andi (HRD) / Divisi Legal',
+                  labelText: 'Tujuan / PIC *',
+                  hintText: 'Contoh: Bpk. Andi (HRD)',
+                  errorText: errors['hostTarget'],
+                ),
+              ),
+              right: TextField(
+                controller: _purposeCtrl,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Keperluan *',
+                  hintText: 'Interview, Meeting proyek, Pengantaran paket',
+                  errorText: errors['visitPurpose'],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildOptionalEscortToggleBlock(
+              context,
+              title: 'Ada pendamping? (opsional)',
+              subtitleOff: 'Default mati — aktifkan jika didampingi staf internal',
+              labelText: 'Nama pendamping internal',
+              hintText: 'Nama staf pendamping',
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+
+      _buildVisualIdAndSelfieSection(
+        context,
+        allowedTypes: _regulerIdTypes,
+        selfieTitle: 'Foto wajah (Live Selfie) *',
+        selfieHint: 'Wajib ambil foto wajah langsung dengan kamera',
+        photoRequired: true,
+        errors: errors,
+      ),
+      const SizedBox(height: 16),
+
+      _buildMultiCardSection(
+        context,
+        title: _effectivePersonCount == 1
+            ? 'Nomor Kartu Visitor *'
+            : 'Nomor Kartu Visitor (wajib tepat $_effectivePersonCount kartu) *',
+        subtitle: _effectivePersonCount == 1
+            ? 'Pilih nomor kartu VISITOR melalui dropdown'
+            : 'Pilih nomor kartu VISITOR sejumlah $_effectivePersonCount orang',
+        showCollectiveToggle: false,
+        errors: errors,
+      ),
+    ];
+  }
+
+  // ===========================================================================
+  // MODE 2: INSTANSI
+  // ===========================================================================
+  List<Widget> _buildInstansiForm(
+    BuildContext context,
+    Map<String, String> errors,
+  ) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+
+    return [
+      _FormSection(
+        title: 'Data instansi, perwakilan & surat tugas',
+        subtitle: 'Pejabat, tamu dinas, audit, atau rombongan kunjungan resmi',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ResponsivePair(
+              left: TextField(
+                controller: _companyNameCtrl,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Nama instansi / lembaga asal *',
+                  hintText: 'Contoh: Dinas Tenaga Kerja / Kementerian / BPK',
+                  errorText: errors['companyName'],
+                ),
+              ),
+              right: TextField(
+                controller: _visitorNameCtrl,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Nama perwakilan / ketua rombongan *',
+                  hintText: 'Nama lengkap ketua / perwakilan resmi',
+                  errorText: errors['visitorName'],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _ResponsivePair(
+              left: TextField(
+                controller: _phoneCtrl,
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Nomor HP perwakilan *',
+                  hintText: '081234567890',
+                  errorText: errors['phoneNumber'],
+                ),
+              ),
+              right: TextField(
+                controller: _positionTitleCtrl,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Jabatan perwakilan (opsional)',
+                  hintText: 'Contoh: Kepala Seksi / Ketua Tim Audit',
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _ResponsivePair(
+              left: DropdownButtonFormField<String>(
+                initialValue: _vehicleType,
+                decoration: const InputDecoration(
+                  labelText: 'Jenis kendaraan',
+                ),
+                items: _vehicleTypes
+                    .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v == null) return;
+                  setState(() {
+                    _vehicleType = v;
+                    if (v == 'Tanpa Kendaraan' &&
+                        _vehiclePlateCtrl.text.trim().isEmpty) {
+                      _vehiclePlateCtrl.text = '-';
+                    }
+                  });
+                },
+              ),
+              right: TextField(
+                controller: _vehiclePlateCtrl,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.next,
+                style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
+                decoration: InputDecoration(
+                  labelText: 'Nomor Polisi (Nopol) *',
+                  hintText: 'B 1029 PQA (isi - jika tanpa kendaraan)',
+                  errorText: errors['vehiclePlate'],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Surat Tugas / Undangan (Wajib: Nomor dan/atau Foto)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: p.surfaceSubtle,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: errors['assignmentLetter'] != null
+                      ? p.danger
+                      : p.border,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Surat Tugas / Undangan Resmi *',
+                    style: textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Wajib isi nomor surat dan/atau unggah foto surat tugas atau undangan',
+                    style: textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _letterNumberCtrl,
+                    textInputAction: TextInputAction.next,
+                    style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
+                    decoration: InputDecoration(
+                      labelText: 'Nomor Surat Tugas / Undangan',
+                      hintText: 'Contoh: ST/042/DISNAKER/2026',
+                      errorText: errors['assignmentLetter'],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _pickAssignmentLetter(fromCamera: true),
+                        icon: const Icon(LucideIcons.camera, size: 15),
+                        label: const Text('Foto Surat Tugas'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _pickAssignmentLetter(fromCamera: false),
+                        icon: const Icon(LucideIcons.upload, size: 15),
+                        label: const Text('Unggah File'),
+                      ),
+                      if (_assignmentLetterBytes != null)
+                        Text(
+                          'Dokumen terlampir',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: p.success,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (_assignmentLetterBytes != null) ...[
+                    const SizedBox(height: 10),
+                    Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(
+                            _assignmentLetterBytes!,
+                            height: 120,
+                            width: 200,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        Positioned(
+                          right: 6,
+                          top: 6,
+                          child: Material(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(6),
+                            child: InkWell(
+                              onTap: () => setState(
+                                () => _assignmentLetterBytes = null,
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(
+                                  LucideIcons.x,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Toggle Jumlah Orang otomatis aktif di Mode Instansi
+            _buildPersonCountToggleBlock(
+              context,
+              title: 'Jumlah Peserta Rombongan (otomatis aktif)',
+              subtitleOff: '1 orang (perwakilan tunggal)',
+              subtitleOn:
+                  'Aktif — $_effectivePersonCount peserta rombongan tercatat',
+              errorText: errors['personCount'],
+            ),
+            if (_enablePersonCount && _effectivePersonCount > 1) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _participantListCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Daftar nama peserta rombongan (opsional)',
+                  hintText:
+                      'Tulis atau paste daftar nama peserta (1 nama per baris)',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+
+      _FormSection(
+        title: 'Tujuan, keperluan & Liaison Officer (LO)',
+        subtitle:
+            'Pendamping / Liaison Officer wajib diisi untuk tamu dinas & instansi',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _picPresets.map((div) {
+                return ActionChip(
+                  label: Text(div),
+                  onPressed: () => setState(() => _hostTargetCtrl.text = div),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            _ResponsivePair(
+              left: TextField(
+                controller: _hostTargetCtrl,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Tujuan / PIC *',
+                  hintText: 'Contoh: Divisi Legal / Direksi',
                   errorText: errors['hostTarget'],
                 ),
               ),
               right: TextField(
                 controller: _escortNameCtrl,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Pendamping internal (opsional)',
-                  hintText: 'Nama staf pendamping bila ada',
+                decoration: InputDecoration(
+                  labelText: 'Pendamping / Liaison Officer (LO) *',
+                  hintText: 'Nama staf pendamping resmi (wajib)',
+                  errorText: errors['escortName'],
                 ),
               ),
             ),
@@ -1040,10 +1398,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
               controller: _purposeCtrl,
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
-                labelText: 'Keperluan kunjungan *',
-                hintText: isGroup
-                    ? 'Contoh: Audit K3, Kunjungan kerja, Koordinasi, Meeting'
-                    : 'Contoh: Interview, Meeting proyek, Pengantaran dokumen',
+                labelText: 'Keperluan dinas / kunjungan resmi *',
+                hintText: 'Contoh: Audit K3, Kunjungan kerja, Koordinasi',
                 errorText: errors['visitPurpose'],
               ),
             ),
@@ -1052,203 +1408,31 @@ class _CheckInScreenState extends State<CheckInScreen> {
       ),
       const SizedBox(height: 16),
 
-      // Detail Rombongan / Dinas: auto-shown when personCount > 1,
-      // or collapsible optional switch when personCount == 1
-      if (isGroup)
-        _FormSection(
-          title: 'Detail rombongan & dinas (opsional)',
-          subtitle:
-              'Jabatan penanggung jawab, daftar nama peserta ($_personCount orang), dan foto surat tugas / SPK',
-          child: _buildOfficialAndGroupFields(
-            context,
-            showParticipantList: true,
-          ),
-        )
-      else
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.circular(AppTheme.radiusCard),
-            border: Border.all(color: p.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
-                value: showOfficialFields,
-                onChanged: (val) => setState(() {
-                  _showOfficialExtras = val;
-                  if (!val) {
-                    _positionTitleCtrl.clear();
-                    _assignmentLetterBytes = null;
-                  }
-                }),
-                title: Text(
-                  'Tamu dinas / bawa surat tugas? (opsional)',
-                  style: textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                subtitle: Text(
-                  'Aktifkan untuk mencatat jabatan dan foto surat tugas / SPK',
-                  style: textTheme.bodySmall,
-                ),
-              ),
-              if (showOfficialFields)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  child: _buildOfficialAndGroupFields(
-                    context,
-                    showParticipantList: false,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      const SizedBox(height: 16),
-
-      // UU PDP Visual ID Verification + Live Selfie + Validasi Foto / Tinjau Tamu
       _buildVisualIdAndSelfieSection(
         context,
-        allowedTypes: _allIdTypes,
-        selfieTitle: isGroup
-            ? 'Foto wajah ketua rombongan *'
-            : 'Foto wajah (Live Selfie) *',
-        selfieHint: isGroup
-            ? 'Ambil foto wajah penanggung jawab rombongan dengan kamera'
-            : 'Ambil foto wajah langsung dengan kamera depan',
+        allowedTypes: _instansiIdTypes,
+        selfieTitle: 'Foto wajah perwakilan / ketua (Disarankan)',
+        selfieHint:
+            'Verifikasi identitas cukup untuk perwakilan/ketua rombongan; foto wajah tetap disarankan',
+        photoRequired: false,
         errors: errors,
       ),
       const SizedBox(height: 16),
 
-      // VISITOR Card Dropdown (single for 1 person, multi + Kartu Kolektif toggle for >1 person)
       _buildMultiCardSection(
         context,
-        title: isGroup
-            ? 'Kartu VISITOR rombongan ($_personCount orang)'
-            : 'Kartu VISITOR (wajib 1 kartu)',
-        subtitle: isGroup
-            ? 'Pilih $_personCount kartu via dropdown atau aktifkan Kartu Kolektif / Tanpa Kartu Satuan'
-            : 'Pilih nomor kartu VISITOR melalui dropdown',
-        showCollectiveToggle: isGroup,
-        showBypassToggle: false,
+        title: 'Nomor Kartu Visitor Khusus *',
+        subtitle: _isCollectiveCard
+            ? 'Pilih minimal 1 Nomor Kartu Visitor Khusus untuk perwakilan rombongan'
+            : 'Pilih tepat $_effectivePersonCount Nomor Kartu Visitor Khusus sesuai jumlah peserta',
+        showCollectiveToggle: true,
         errors: errors,
       ),
     ];
   }
 
-  Widget _buildOfficialAndGroupFields(
-    BuildContext context, {
-    required bool showParticipantList,
-  }) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: _positionTitleCtrl,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Jabatan (opsional)',
-            hintText: 'Contoh: Kepala Seksi / Kasi Pengawasan / Manager',
-          ),
-        ),
-        if (showParticipantList) ...[
-          const SizedBox(height: 12),
-          TextField(
-            controller: _participantListCtrl,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Daftar peserta rombongan (opsional)',
-              hintText:
-                  'Tulis atau paste daftar nama peserta (1 nama per baris)',
-            ),
-          ),
-        ],
-        const SizedBox(height: 14),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final title = Text(
-              'Foto surat tugas / SPK (opsional)',
-              style: textTheme.labelMedium,
-            );
-            final actions = Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => _pickAssignmentLetter(fromCamera: true),
-                  icon: const Icon(LucideIcons.camera, size: 15),
-                  label: const Text('Kamera'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _pickAssignmentLetter(fromCamera: false),
-                  icon: const Icon(LucideIcons.upload, size: 15),
-                  label: const Text('Upload'),
-                ),
-              ],
-            );
-            if (constraints.maxWidth < 480) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  title,
-                  const SizedBox(height: 8),
-                  actions,
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: title),
-                const SizedBox(width: 12),
-                actions,
-              ],
-            );
-          },
-        ),
-        if (_assignmentLetterBytes != null) ...[
-          const SizedBox(height: 10),
-          Stack(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.memory(
-                  _assignmentLetterBytes!,
-                  height: 132,
-                  width: 220,
-                  fit: BoxFit.cover,
-                ),
-              ),
-              Positioned(
-                right: 6,
-                top: 6,
-                child: Material(
-                  color: Colors.black54,
-                  borderRadius: BorderRadius.circular(6),
-                  child: InkWell(
-                    onTap: () => setState(() => _assignmentLetterBytes = null),
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(
-                        LucideIcons.x,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
   // ===========================================================================
-  // MODE 3: DARURAT (FAST-TRACK / EMERGENCY)
+  // MODE 3: DARURAT (MINIMALIS & CEPAT — BYPASS VERIFIKASI)
   // ===========================================================================
   List<Widget> _buildDaruratForm(
     BuildContext context,
@@ -1273,7 +1457,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Mode Fast-Track Darurat: tanpa selfie, tanpa verifikasi KTP, dan bisa Bypass Tanpa Kartu. Fokus kecepatan akses dengan pengawalan PIC internal.',
+                'Mode Darurat Cepat: Cek KTP, foto wajah, dan kartu visitor dilewati otomatis — status kartu diisi DARURAT (BYPASS) di database.',
                 style: textTheme.bodySmall?.copyWith(color: p.danger),
               ),
             ),
@@ -1283,12 +1467,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
       const SizedBox(height: 16),
 
       _FormSection(
-        title: 'Kategori & data darurat',
-        subtitle: 'Pilih jenis kondisi mendesak dan instansi/tim yang hadir',
+        title: 'Pencatatan cepat darurat (3 field wajib)',
+        subtitle:
+            'Fokus kecepatan akses untuk medis, pemadam kebakaran, polisi, atau teknisi darurat',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Kategori darurat *', style: textTheme.labelMedium),
+            Text('Jenis unit darurat (opsional)', style: textTheme.labelMedium),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -1309,98 +1494,68 @@ class _CheckInScreenState extends State<CheckInScreen> {
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   ),
                   onSelected: (_) => setState(() {
-                    _emergencyCategory = cat;
-                    _validation = null;
+                    _emergencyCategory = selected ? '' : cat;
                   }),
                 );
               }).toList(),
             ),
-            if (errors['emergencyCategory'] != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                errors['emergencyCategory']!,
-                style: textTheme.bodySmall?.copyWith(color: p.danger),
-              ),
-            ],
             const SizedBox(height: 16),
             _ResponsivePair(
               left: TextField(
+                controller: _visitorNameCtrl,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Nama petugas / unit darurat *',
+                  hintText: 'Contoh: Bpk. Agus / Regu Ambulans 01',
+                  errorText: errors['visitorName'],
+                ),
+              ),
+              right: TextField(
                 controller: _companyNameCtrl,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  labelText: 'Instansi darurat / kesatuan *',
+                  labelText: 'Asal unit / instansi darurat *',
                   hintText: 'Contoh: RSUD / Damkar Sektor 2 / Polres / PLN',
                   errorText: errors['companyName'],
-                ),
-              ),
-              right: TextField(
-                controller: _visitorNameCtrl,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Nama perwakilan / komandan tim (opsional)',
-                  hintText: 'Kosongkan bila tidak sempat tercatat',
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _buildPersonStepperField(
-              context,
-              label: 'Jumlah personel *',
-              errorText: errors['personCount'],
-            ),
-            const SizedBox(height: 12),
-            _ResponsivePair(
-              left: DropdownButtonFormField<String>(
-                initialValue: _vehicleType,
-                decoration: const InputDecoration(
-                  labelText: 'Jenis kendaraan darurat (opsional)',
-                ),
-                items: _vehicleTypes
-                    .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _vehicleType = v);
-                },
-              ),
-              right: TextField(
-                controller: _vehiclePlateCtrl,
-                enabled: _vehicleType != 'Tanpa Kendaraan',
-                textCapitalization: TextCapitalization.characters,
-                style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
-                decoration: const InputDecoration(
-                  labelText: 'Nopol kendaraan darurat (opsional)',
-                  hintText: 'B 9001 PMK / 1234-VII',
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _ResponsivePair(
-              left: TextField(
-                controller: _hostTargetCtrl,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: 'Area tujuan *',
-                  hintText: 'Contoh: Gedung B Lt. 3 / Ruang Panel Listrik',
-                  errorText: errors['hostTarget'],
-                ),
-              ),
-              right: TextField(
-                controller: _escortNameCtrl,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: 'PIC pengawal (satpam / staf) *',
-                  hintText: 'Nama petugas yang mengawal di lokasi',
-                  errorText: errors['escortName'],
                 ),
               ),
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: _notesCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Catatan kejadian singkat (opsional)',
-                hintText: 'Keterangan kondisi darurat atau nomor surat perintah',
+              controller: _hostTargetCtrl,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'Alasan / lokasi darurat *',
+                hintText:
+                    'Contoh: Kebakaran panel listrik — Gedung B Lt. 3 / Medis Ruang Produksi',
+                errorText: errors['hostTarget'],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Auto-filled DARURAT / BYPASS badge
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: p.surfaceSubtle,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: p.border),
+              ),
+              child: Row(
+                children: [
+                  const VisitorCardBadge(
+                    cardNumber: 'DARURAT',
+                    tone: BadgeTone.overstay,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Identitas, foto wajah, & kartu visitor dilewati (otomatis tersimpan sebagai DARURAT / BYPASS).',
+                      style: textTheme.bodySmall,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1408,27 +1563,144 @@ class _CheckInScreenState extends State<CheckInScreen> {
       ),
       const SizedBox(height: 16),
 
-      _buildMultiCardSection(
-        context,
-        title: 'Kartu khusus darurat / Bypass',
-        subtitle:
-            'Aktifkan Bypass Tanpa Kartu untuk akses instan, atau pilih kartu darurat',
-        showCollectiveToggle: false,
-        showBypassToggle: true,
-        errors: errors,
+      _FormSection(
+        title: 'Informasi tambahan (opsional)',
+        subtitle: 'Boleh langsung dilewati bila kondisi mendesak',
+        child: Column(
+          children: [
+            TextField(
+              controller: _vehiclePlateCtrl,
+              textCapitalization: TextCapitalization.characters,
+              style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
+              decoration: const InputDecoration(
+                labelText: 'Nomor Polisi / Nopol (opsional)',
+                hintText: 'B 9001 PMK',
+              ),
+            ),
+            const SizedBox(height: 12),
+            _buildPersonCountToggleBlock(
+              context,
+              title: 'Jumlah personel darurat (opsional)',
+              subtitleOff: 'Default: 1 personel',
+              subtitleOn: 'Aktif: $_effectivePersonCount personel',
+              errorText: errors['personCount'],
+            ),
+            const SizedBox(height: 12),
+            _buildOptionalEscortToggleBlock(
+              context,
+              title: 'Pendamping / sekuriti pengawal (opsional)',
+              subtitleOff: 'Default mati — aktifkan bila perlu catat pengawal',
+              labelText: 'Nama sekuriti / pengawal',
+              hintText: 'Contoh: Satpam Pos Utama',
+            ),
+          ],
+        ),
       ),
     ];
   }
 
   // ===========================================================================
-  // SHARED BUILDING BLOCKS
+  // SHARED DYNAMIC BUILDING BLOCKS
   // ===========================================================================
+  Widget _buildPersonCountToggleBlock(
+    BuildContext context, {
+    required String title,
+    required String subtitleOff,
+    required String subtitleOn,
+    String? errorText,
+  }) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surfaceSubtle,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(
+        children: [
+          SwitchListTile(
+            value: _enablePersonCount,
+            onChanged: _togglePersonCount,
+            title: Text(
+              title,
+              style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
+            subtitle: Text(
+              _enablePersonCount ? subtitleOn : subtitleOff,
+              style: textTheme.bodySmall,
+            ),
+          ),
+          if (_enablePersonCount)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: _buildPersonStepperField(
+                context,
+                label: 'Jumlah orang *',
+                errorText: errorText,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptionalEscortToggleBlock(
+    BuildContext context, {
+    required String title,
+    required String subtitleOff,
+    required String labelText,
+    required String hintText,
+  }) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surfaceSubtle,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(
+        children: [
+          SwitchListTile(
+            value: _enableEscort,
+            onChanged: (val) => setState(() {
+              _enableEscort = val;
+              if (!val) _escortNameCtrl.clear();
+            }),
+            title: Text(
+              title,
+              style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
+            subtitle: Text(
+              _enableEscort ? 'Aktif — isi nama pendamping di bawah' : subtitleOff,
+              style: textTheme.bodySmall,
+            ),
+          ),
+          if (_enableEscort)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: TextField(
+                controller: _escortNameCtrl,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: labelText,
+                  hintText: hintText,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPersonStepperField(
     BuildContext context, {
     required String label,
     String? errorText,
   }) {
     final p = context.palette;
+    final count = _effectivePersonCount;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1436,7 +1708,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
           child: TextField(
             controller: _personCountCtrl,
             keyboardType: TextInputType.number,
-            onChanged: (_) => _onPersonCountTextChanged(),
             style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
             decoration: InputDecoration(
               labelText: label,
@@ -1448,22 +1719,20 @@ class _CheckInScreenState extends State<CheckInScreen> {
         Container(
           height: 44,
           decoration: BoxDecoration(
-            color: p.surfaceSubtle,
+            color: p.surface,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: p.border),
           ),
           child: Row(
             children: [
               IconButton(
-                onPressed:
-                    _personCount > 1 ? () => _setPersonCount(_personCount - 1) : null,
+                onPressed: count > 1 ? () => _setPersonCount(count - 1) : null,
                 icon: const Icon(LucideIcons.minus, size: 15),
                 tooltip: 'Kurangi',
               ),
               IconButton(
-                onPressed: _personCount < 500
-                    ? () => _setPersonCount(_personCount + 1)
-                    : null,
+                onPressed:
+                    count < 500 ? () => _setPersonCount(count + 1) : null,
                 icon: const Icon(LucideIcons.plus, size: 15),
                 tooltip: 'Tambah',
               ),
@@ -1479,21 +1748,20 @@ class _CheckInScreenState extends State<CheckInScreen> {
     required List<IdentityType> allowedTypes,
     required String selfieTitle,
     required String selfieHint,
+    required bool photoRequired,
     required Map<String, String> errors,
   }) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
-    final shownIdLabel = _idType == IdentityType.idCard
-        ? 'ID Card Pegawai'
-        : _idType.displayLabel(_idTypeOtherCtrl.text);
+    final shownIdLabel = _currentIdLabel();
     final combinedCheckError =
         errors['idVerifiedVisually'] ?? errors['privacyConsent'];
     final connectedCameraLabel = CameraConnectionStore.instance.deviceLabel;
 
     return _FormSection(
-      title: 'Verifikasi identitas, foto wajah & persetujuan pencatatan',
+      title: 'Verifikasi identitas, foto wajah & validasi',
       subtitle:
-          'Cocokkan foto wajah dengan identitas fisik (tanpa menyimpan foto kartu — UU PDP) sekaligus persetujuan pencatatan keamanan',
+          'Cocokkan identitas fisik (tanpa menyimpan foto KTP — UU PDP) sekaligus persetujuan pencatatan keamanan',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1511,10 +1779,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 label: Text(
                   type == IdentityType.idCard ? 'ID Card Pegawai' : type.label,
                 ),
-                onSelected: (_) => setState(() {
-                  _idType = type;
-                  _validation = null;
-                }),
+                onSelected: (_) => setState(() => _idType = type),
               );
             }).toList(),
           ),
@@ -1522,7 +1787,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _idTypeOtherCtrl,
-              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'Sebutkan jenis identitas *',
                 hintText: 'Contoh: KTA, Kartu Anggota, dll.',
@@ -1531,7 +1795,29 @@ class _CheckInScreenState extends State<CheckInScreen> {
             ),
           ],
           const SizedBox(height: 16),
-          Text(selfieTitle, style: textTheme.labelMedium),
+          Row(
+            children: [
+              Expanded(child: Text(selfieTitle, style: textTheme.labelMedium)),
+              if (!photoRequired)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.accentTint,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Disarankan',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: p.accentInk,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
           const SizedBox(height: 4),
           Text(selfieHint, style: textTheme.bodySmall),
           const SizedBox(height: 10),
@@ -1698,7 +1984,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Foto sesuai $shownIdLabel asli & persetujuan pencatatan keamanan (UU PDP, tanpa simpan foto KTP).',
+                              'Identitas $shownIdLabel asli cocok & disetujui untuk pencatatan keamanan (UU PDP, tanpa simpan foto KTP).',
                               style: textTheme.bodySmall?.copyWith(
                                 color: combinedCheckError != null &&
                                         !reviewSelected
@@ -1849,8 +2135,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
             style: textTheme.bodySmall?.copyWith(color: p.textPrimary),
           ),
           const SizedBox(height: 12),
-
-          // Auto-copied visitor summary preview
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),
@@ -1898,8 +2182,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
             ),
           ),
           const SizedBox(height: 14),
-
-          // Foto KTP / Identitas untuk Laporan Curiga
           Text(
             'Foto $shownIdLabel (Bukti Laporan Curiga) *',
             style: textTheme.labelMedium?.copyWith(color: p.textPrimary),
@@ -1979,7 +2261,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
             },
           ),
           const SizedBox(height: 14),
-
           Text(
             'Alasan Tinjau Tamu / Kecurigaan *',
             style: textTheme.labelMedium?.copyWith(color: p.textPrimary),
@@ -2000,7 +2281,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
           TextField(
             controller: _suspicionReasonCtrl,
             maxLines: 2,
-            onChanged: (_) => setState(() {}),
             decoration: const InputDecoration(
               labelText: 'Jelaskan temuan / kecurigaan petugas *',
               hintText:
@@ -2040,12 +2320,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
     required String title,
     required String subtitle,
     required bool showCollectiveToggle,
-    required bool showBypassToggle,
     required Map<String, String> errors,
   }) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
-    final hidePicker = (showBypassToggle && _bypassCard);
+    final personCount = _effectivePersonCount;
+    final useSingleDropdown = personCount == 1 && !_isCollectiveCard;
 
     return _FormSection(
       title: title,
@@ -2053,7 +2333,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (showCollectiveToggle) ...[
+          if (showCollectiveToggle && personCount > 1) ...[
             Container(
               decoration: BoxDecoration(
                 color: p.surfaceSubtle,
@@ -2064,218 +2344,187 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 value: _isCollectiveCard,
                 onChanged: (val) => setState(() {
                   _isCollectiveCard = val;
-                  _validation = null;
-                  if (val) _selectedCardIds.clear();
+                  if (val && _selectedCardIds.length > 1) {
+                    _selectedCardIds.removeRange(1, _selectedCardIds.length);
+                  }
                 }),
                 title: Text(
-                  'Kartu Kolektif / Tanpa Kartu Satuan',
+                  'Kartu Kolektif Perwakilan (min. 1 Kartu Khusus)',
                   style: textTheme.bodyMedium
                       ?.copyWith(fontWeight: FontWeight.w500),
                 ),
                 subtitle: Text(
                   _isCollectiveCard
-                      ? 'Aktif — rombongan besar tidak wajib kartu satuan (opsional pilih 1 kartu perwakilan di bawah)'
-                      : 'Nonaktif — pilih tepat $_personCount kartu VISITOR sesuai jumlah orang',
+                      ? 'Aktif — pilih minimal 1 Nomor Kartu Visitor Khusus untuk ketua/perwakilan'
+                      : 'Nonaktif — pilih tepat $personCount Kartu Visitor Khusus sesuai jumlah rombongan',
                   style: textTheme.bodySmall,
                 ),
               ),
             ),
             const SizedBox(height: 12),
           ],
-          if (showBypassToggle) ...[
-            Container(
-              decoration: BoxDecoration(
-                color: p.surfaceSubtle,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: p.border),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              VisitorCardBadge(
+                cardNumber: _needsExactCardCount
+                    ? '${_selectedCards.length} / $personCount KARTU'
+                    : '${_selectedCards.length} KARTU KHUSUS',
+                tone: _needsExactCardCount
+                    ? (_selectedCards.length == personCount
+                        ? BadgeTone.completed
+                        : BadgeTone.active)
+                    : (_selectedCards.isNotEmpty
+                        ? BadgeTone.completed
+                        : BadgeTone.active),
               ),
-              child: SwitchListTile(
-                value: _bypassCard,
-                onChanged: (val) => setState(() {
-                  _bypassCard = val;
-                  _validation = null;
-                  if (val) _selectedCardIds.clear();
-                }),
-                title: Text(
-                  'Bypass Tanpa Kartu',
-                  style: textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w500),
+              if (personCount > 1 && !_isCollectiveCard)
+                OutlinedButton.icon(
+                  onPressed: _availableCards.isEmpty ? null : _autoPickCards,
+                  icon: const Icon(LucideIcons.layers, size: 15),
+                  label: Text('Pilih otomatis $personCount kartu'),
                 ),
-                subtitle: Text(
-                  _bypassCard
-                      ? 'Aktif — akses darurat langsung dicatat tanpa meminjamkan kartu fisik'
-                      : 'Nonaktif — pilih kartu khusus darurat di bawah',
-                  style: textTheme.bodySmall,
+              if (_selectedCardIds.isNotEmpty)
+                TextButton(
+                  onPressed: () => setState(() => _selectedCardIds.clear()),
+                  child: const Text('Kosongkan'),
                 ),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (!hidePicker) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                VisitorCardBadge(
-                  cardNumber: _needsExactCardCount
-                      ? '${_selectedCards.length} / $_personCount KARTU'
-                      : '${_selectedCards.length} KARTU DIPILIH',
-                  tone: _needsExactCardCount
-                      ? (_selectedCards.length == _personCount
-                          ? BadgeTone.completed
-                          : BadgeTone.active)
-                      : BadgeTone.neutral,
-                ),
-                if (_personCount > 1 || _isEmergencyMode)
-                  OutlinedButton.icon(
-                    onPressed: _availableCards.isEmpty ? null : _autoPickCards,
-                    icon: const Icon(LucideIcons.layers, size: 15),
-                    label: Text('Pilih otomatis $_personCount kartu'),
-                  ),
-                if (_selectedCardIds.isNotEmpty)
-                  TextButton(
-                    onPressed: () => setState(() => _selectedCardIds.clear()),
-                    child: const Text('Kosongkan'),
-                  ),
-              ],
-            ),
-            if (errors['visitorCard'] != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                errors['visitorCard']!,
-                style: textTheme.bodySmall?.copyWith(color: p.danger),
-              ),
             ],
-            const SizedBox(height: 12),
-            if (_availableCards.isEmpty)
-              Text(
-                'Belum ada kartu VISITOR tersedia. Inisialisasi di menu Kartu Visitor terlebih dahulu.',
-                style: textTheme.bodySmall?.copyWith(color: p.textMuted),
-              )
-            else if (_personCount == 1 && !_isEmergencyMode) ...[
-              DropdownButtonFormField<String>(
-                key: ValueKey('single-card-${_selectedCardIds.join(',')}'),
-                initialValue: _selectedCards.isNotEmpty
-                    ? _selectedCards.first.id
-                    : null,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: 'Nomor kartu VISITOR *',
-                  prefixIcon: const Icon(LucideIcons.creditCard, size: 16),
-                  errorText: errors['visitorCard'],
-                ),
-                hint: const Text('Pilih nomor kartu (mis. VIS-01)'),
-                items: _availableCards
-                    .map(
-                      (card) => DropdownMenuItem<String>(
-                        value: card.id,
-                        child: Text(
-                          '${card.cardNumber} — Tersedia',
-                          style: AppTheme.mono(
-                            color: p.textPrimary,
-                            fontSize: 13,
-                          ),
+          ),
+          if (errors['visitorCard'] != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              errors['visitorCard']!,
+              style: textTheme.bodySmall?.copyWith(color: p.danger),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (_availableCards.isEmpty)
+            Text(
+              'Belum ada kartu VISITOR tersedia. Inisialisasi di menu Kartu Visitor terlebih dahulu.',
+              style: textTheme.bodySmall?.copyWith(color: p.textMuted),
+            )
+          else if (useSingleDropdown) ...[
+            DropdownButtonFormField<String>(
+              key: ValueKey('single-card-${_selectedCardIds.join(',')}'),
+              initialValue: _selectedCards.isNotEmpty
+                  ? _selectedCards.first.id
+                  : null,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: _category == VisitCategory.instansi
+                    ? 'Nomor Kartu Visitor Khusus *'
+                    : 'Nomor Kartu Visitor *',
+                prefixIcon: const Icon(LucideIcons.creditCard, size: 16),
+                errorText: errors['visitorCard'],
+              ),
+              hint: const Text('Pilih nomor kartu (mis. VIS-01)'),
+              items: _availableCards
+                  .map(
+                    (card) => DropdownMenuItem<String>(
+                      value: card.id,
+                      child: Text(
+                        '${card.cardNumber} — Tersedia',
+                        style: AppTheme.mono(
+                          color: p.textPrimary,
+                          fontSize: 13,
                         ),
                       ),
-                    )
-                    .toList(),
-                onChanged: _selectSingleCardFromDropdown,
-              ),
-            ] else ...[
-              Builder(
-                builder: (context) {
-                  final remaining = _availableCards
-                      .where((c) => !_selectedCardIds.contains(c.id))
-                      .toList();
-                  final isDarurat = _isEmergencyMode;
-                  final activeTint = isDarurat ? p.dangerTint : p.accentTint;
-                  final activeBorder = isDarurat ? p.danger : p.accent;
-                  final activeInk = isDarurat ? p.danger : p.accentInk;
-
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DropdownButtonFormField<String>(
-                        key: ValueKey(
-                          'multi-card-${_selectedCardIds.length}-${remaining.length}',
-                        ),
-                        initialValue: null,
-                        isExpanded: true,
-                        decoration: InputDecoration(
-                          labelText: _isCollectiveCard
-                              ? 'Nomor kartu VISITOR perwakilan (opsional)'
-                              : 'Pilih / tambah nomor kartu VISITOR',
-                          prefixIcon:
-                              const Icon(LucideIcons.creditCard, size: 16),
-                        ),
-                        hint: Text(
-                          remaining.isEmpty
-                              ? 'Semua kartu tersedia sudah dipilih'
-                              : 'Pilih nomor kartu untuk ditambahkan',
-                        ),
-                        items: remaining
-                            .map(
-                              (card) => DropdownMenuItem<String>(
-                                value: card.id,
-                                child: Text(
-                                  '${card.cardNumber} — Tersedia',
-                                  style: AppTheme.mono(
-                                    color: p.textPrimary,
-                                    fontSize: 13,
-                                  ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: _selectSingleCardFromDropdown,
+            ),
+          ] else ...[
+            Builder(
+              builder: (context) {
+                final remaining = _availableCards
+                    .where((c) => !_selectedCardIds.contains(c.id))
+                    .toList();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(
+                        'multi-card-${_selectedCardIds.length}-${remaining.length}',
+                      ),
+                      initialValue: null,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: _category == VisitCategory.instansi
+                            ? 'Pilih / tambah Nomor Kartu Visitor Khusus *'
+                            : 'Pilih / tambah Nomor Kartu Visitor *',
+                        prefixIcon:
+                            const Icon(LucideIcons.creditCard, size: 16),
+                      ),
+                      hint: Text(
+                        remaining.isEmpty
+                            ? 'Semua kartu tersedia sudah dipilih'
+                            : 'Pilih nomor kartu untuk ditambahkan',
+                      ),
+                      items: remaining
+                          .map(
+                            (card) => DropdownMenuItem<String>(
+                              value: card.id,
+                              child: Text(
+                                '${card.cardNumber} — Tersedia',
+                                style: AppTheme.mono(
+                                  color: p.textPrimary,
+                                  fontSize: 13,
                                 ),
                               ),
-                            )
-                            .toList(),
-                        onChanged:
-                            remaining.isEmpty ? null : _addCardFromDropdown,
+                            ),
+                          )
+                          .toList(),
+                      onChanged:
+                          remaining.isEmpty ? null : _addCardFromDropdown,
+                    ),
+                    if (_selectedCards.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: _selectedCards.map((card) {
+                          return Container(
+                            padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+                            decoration: BoxDecoration(
+                              color: p.accentTint,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: p.accent),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  card.cardNumber,
+                                  style: AppTheme.mono(
+                                    color: p.accentInk,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                InkWell(
+                                  onTap: () => _removeSelectedCard(card.id),
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: Icon(
+                                    LucideIcons.x,
+                                    size: 14,
+                                    color: p.accentInk,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
                       ),
-                      if (_selectedCards.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: _selectedCards.map((card) {
-                            return Container(
-                              padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
-                              decoration: BoxDecoration(
-                                color: activeTint,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: activeBorder),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    card.cardNumber,
-                                    style: AppTheme.mono(
-                                      color: activeInk,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  InkWell(
-                                    onTap: () => _removeSelectedCard(card.id),
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: Icon(
-                                      LucideIcons.x,
-                                      size: 14,
-                                      color: activeInk,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ],
                     ],
-                  );
-                },
-              ),
-            ],
+                  ],
+                );
+              },
+            ),
           ],
         ],
       ),

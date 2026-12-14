@@ -20,9 +20,9 @@ enum VisitStatus {
 }
 
 enum VisitCategory {
-  reguler('Perorangan', 'Tamu umum, vendor, kurir'),
-  instansi('Rombongan', 'Dinas, rombongan, instansi resmi'),
-  darurat('Darurat (Fast-Track)', 'Medis, Damkar, Polisi, Kritis, VIP');
+  reguler('Reguler', 'Tamu umum, kurir, vendor, pelamar kerja'),
+  instansi('Instansi', 'Pejabat, tamu dinas, audit, rombongan resmi'),
+  darurat('Darurat', 'Medis, pemadam kebakaran, polisi, teknisi darurat');
 
   const VisitCategory(this.label, this.subtitle);
 
@@ -143,7 +143,9 @@ class Visit {
 
   List<String> get allCardNumbers {
     if (visitorCardNumbers.isNotEmpty) return visitorCardNumbers;
-    if (visitorCardNumber.trim().isNotEmpty) return [visitorCardNumber.trim()];
+    if (visitorCardId.trim().isNotEmpty && visitorCardNumber.trim().isNotEmpty) {
+      return [visitorCardNumber.trim()];
+    }
     return const <String>[];
   }
 
@@ -153,7 +155,8 @@ class Visit {
     final numbers = allCardNumbers;
     if (numbers.isEmpty) {
       return switch (visitCategory) {
-        VisitCategory.darurat => 'DARURAT',
+        VisitCategory.darurat =>
+          visitorCardNumber.trim().isNotEmpty ? visitorCardNumber.trim() : 'DARURAT',
         VisitCategory.instansi => isCollectiveCard ? 'KOLEKTIF' : 'INSTANSI',
         VisitCategory.reguler => 'TANPA KARTU',
       };
@@ -165,7 +168,12 @@ class Visit {
   String get allCardsSummary {
     final numbers = allCardNumbers;
     if (numbers.isEmpty) {
-      if (visitCategory == VisitCategory.darurat) return 'Bypass Tanpa Kartu';
+      if (visitCategory == VisitCategory.darurat) {
+        final tag = visitorCardNumber.trim().isNotEmpty
+            ? visitorCardNumber.trim()
+            : 'DARURAT';
+        return '$tag (Bypass)';
+      }
       if (isCollectiveCard) return 'Kartu Kolektif / Tanpa Kartu Satuan';
       return 'Tanpa kartu';
     }
@@ -244,7 +252,9 @@ class Visit {
         : (primaryId.isNotEmpty ? [primaryId] : const <String>[]);
     final cardNums = rawNums is List
         ? rawNums.whereType<String>().where((e) => e.isNotEmpty).toList()
-        : (primaryNum.isNotEmpty ? [primaryNum] : const <String>[]);
+        : (primaryId.isNotEmpty && primaryNum.isNotEmpty
+            ? [primaryNum]
+            : const <String>[]);
 
     return Visit(
       id: doc.id,
@@ -302,7 +312,9 @@ class Visit {
         : (primaryId.isNotEmpty ? [primaryId] : const <String>[]);
     final cardNums = rawNums is List
         ? rawNums.whereType<String>().where((e) => e.isNotEmpty).toList()
-        : (primaryNum.isNotEmpty ? [primaryNum] : const <String>[]);
+        : (primaryId.isNotEmpty && primaryNum.isNotEmpty
+            ? [primaryNum]
+            : const <String>[]);
 
     return Visit(
       id: row['id'].toString(),
@@ -351,6 +363,13 @@ class Visit {
   Map<String, dynamic> toFirestore() {
     final ids = allCardIds;
     final nums = allCardNumbers;
+    final resolvedCardNumber = nums.isNotEmpty
+        ? nums.first
+        : (visitCategory == VisitCategory.darurat && bypassCard
+            ? (visitorCardNumber.trim().isNotEmpty
+                ? visitorCardNumber.trim()
+                : 'DARURAT')
+            : '');
     return {
       'visitCategory': visitCategory.value,
       'emergencyCategory': emergencyCategory,
@@ -372,7 +391,7 @@ class Visit {
       'isCollectiveCard': isCollectiveCard,
       'bypassCard': bypassCard,
       'visitorCardId': ids.isEmpty ? '' : ids.first,
-      'visitorCardNumber': nums.isEmpty ? '' : nums.first,
+      'visitorCardNumber': resolvedCardNumber,
       'visitorCardIds': ids,
       'visitorCardNumbers': nums,
       'facePhotoPath': facePhotoPath,
@@ -428,7 +447,9 @@ class VisitDraft {
     this.visitorCardNumbers = const <String>[],
     this.facePhotoPath,
     this.assignmentLetterPhotoPath,
+    this.assignmentLetterNumber = '',
     this.hasFacePhoto = false,
+    this.hasAssignmentLetterPhoto = false,
     this.notes = '',
   });
 
@@ -458,8 +479,13 @@ class VisitDraft {
   final String? facePhotoPath;
   final String? assignmentLetterPhotoPath;
 
-  /// Used during pre-upload validation when live selfie bytes are ready.
+  /// Optional/required letter number for Mode Instansi (persisted cleanly inside `notes`
+  /// so existing Firestore schema remains 100% unchanged).
+  final String assignmentLetterNumber;
+
+  /// Used during pre-upload validation when live selfie / letter bytes are ready.
   final bool hasFacePhoto;
+  final bool hasAssignmentLetterPhoto;
   final String notes;
 
   List<String> get effectiveCardIds {
@@ -487,14 +513,15 @@ class VisitValidationResult {
   final String? summaryMessage;
 }
 
-/// Validates Check-In drafts across the unified Visitor & Emergency modes:
-/// - `reguler` (Perorangan, 1 orang): nama, jumlah_orang, no_hp, tujuan_pic, keperluan, jenis_identitas (visual),
-///   foto_wajah (live selfie), kartu_visitor (exact match == jumlah_orang), persetujuan_privasi.
-/// - `instansi` (Rombongan, >1 orang): nama_penanggung_jawab, no_hp, jumlah_orang, tujuan_pic,
-///   keperluan, jenis_identitas (visual), foto_wajah (ketua), kartu_visitor (== jumlah_orang OR collective);
-///   `companyName` is optional so non-agency groups can check in seamlessly.
-/// - `darurat` (Fast-Track): kategori_darurat, instansi_darurat, jumlah_personel, area_tujuan,
-///   pic_pengawal, kartu_visitor (optional if bypassCard == true).
+/// Validates Check-In drafts dynamically according to the 3 visit categories:
+/// 1) `reguler`: Nama Lengkap, No. HP, Nopol, Tujuan, Keperluan, Identitas (visual + consent),
+///    Foto Wajah (wajib), Nomor Kartu Visitor (exact match == jumlah_orang).
+///    Pendamping & Jumlah Orang (>1) opsional via toggle.
+/// 2) `instansi`: Nama Instansi/Lembaga, Nomor/Unggah Surat Tugas/Undangan,
+///    Nama Perwakilan/Ketua, No. HP, Nopol, Tujuan, Keperluan, Pendamping/LO (wajib),
+///    Identitas perwakilan (wajib), Foto Wajah (disarankan/opsional), Nomor Kartu Visitor Khusus (wajib).
+/// 3) `darurat`: Nama Petugas/Unit Darurat, Asal Unit/Instansi Darurat, Alasan/Lokasi Darurat.
+///    Nopol, Jumlah Orang, Pendamping opsional; bypass identitas, foto wajah, dan kartu visitor (DARURAT/BYPASS).
 class VisitValidator {
   const VisitValidator._();
 
@@ -503,6 +530,11 @@ class VisitValidator {
     final selectedIds = draft.effectiveCardIds;
     final hasFace = draft.hasFacePhoto ||
         (draft.facePhotoPath != null && draft.facePhotoPath!.trim().isNotEmpty);
+    final hasAssignmentLetter = draft.hasAssignmentLetterPhoto ||
+        (draft.assignmentLetterPhotoPath != null &&
+            draft.assignmentLetterPhotoPath!.trim().isNotEmpty) ||
+        draft.assignmentLetterNumber.trim().isNotEmpty ||
+        draft.notes.trim().isNotEmpty;
 
     if (draft.personCount < 1 || draft.personCount > 500) {
       errors['personCount'] = 'Jumlah orang minimal 1 dan maksimal 500';
@@ -511,12 +543,15 @@ class VisitValidator {
     switch (draft.visitCategory) {
       case VisitCategory.reguler:
         if (draft.visitorName.trim().isEmpty) {
-          errors['visitorName'] = 'Nama pengunjung wajib diisi';
+          errors['visitorName'] = 'Nama lengkap wajib diisi';
         }
         final digits = draft.phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
         if (digits.length < 8) {
           errors['phoneNumber'] = 'Nomor HP wajib diisi (min. 8 digit)';
         }
+        if (draft.vehiclePlate.trim().isEmpty) {
+          errors['vehiclePlate'] = 'Nomor Polisi (Nopol) wajib diisi';
+        }
         if (draft.hostTarget.trim().isEmpty) {
           errors['hostTarget'] = 'Tujuan / PIC yang dituju wajib diisi';
         }
@@ -529,27 +564,35 @@ class VisitValidator {
         }
         if (!draft.idVerifiedVisually) {
           errors['idVerifiedVisually'] =
-              'Verifikasi visual identitas wajib dikonfirmasi (tanpa upload KTP sesuai UU PDP)';
+              'Verifikasi identitas & validasi foto wajib dikonfirmasi';
         }
         if (!hasFace) {
-          errors['facePhoto'] = 'Foto wajah (Live Selfie) wajib diambil';
+          errors['facePhoto'] = 'Foto wajah wajib diambil';
         }
         if (selectedIds.length != draft.personCount) {
-          errors['visitorCard'] =
-              'Jumlah kartu VISITOR (${selectedIds.length}) harus sama persis dengan jumlah orang (${draft.personCount})';
+          errors['visitorCard'] = draft.personCount == 1
+              ? 'Nomor Kartu Visitor wajib dipilih'
+              : 'Jumlah kartu VISITOR (${selectedIds.length}) harus sama dengan jumlah orang (${draft.personCount})';
         }
         if (!draft.privacyConsent) {
           errors['privacyConsent'] =
-              'Persetujuan privasi penggunaan data keamanan wajib dicentang';
+              'Persetujuan pencatatan keamanan wajib dikonfirmasi';
         }
 
       case VisitCategory.instansi:
+        if (draft.companyName.trim().isEmpty) {
+          errors['companyName'] = 'Nama instansi / lembaga asal wajib diisi';
+        }
         if (draft.visitorName.trim().isEmpty) {
-          errors['visitorName'] = 'Nama penanggung jawab wajib diisi';
+          errors['visitorName'] =
+              'Nama perwakilan / ketua rombongan wajib diisi';
         }
         final digits = draft.phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
         if (digits.length < 8) {
-          errors['phoneNumber'] = 'Nomor HP penanggung jawab wajib diisi';
+          errors['phoneNumber'] = 'Nomor HP perwakilan wajib diisi (min. 8 digit)';
+        }
+        if (draft.vehiclePlate.trim().isEmpty) {
+          errors['vehiclePlate'] = 'Nomor Polisi (Nopol) wajib diisi';
         }
         if (draft.hostTarget.trim().isEmpty) {
           errors['hostTarget'] = 'Tujuan / PIC yang dituju wajib diisi';
@@ -557,38 +600,42 @@ class VisitValidator {
         if (draft.visitPurpose.trim().isEmpty) {
           errors['visitPurpose'] = 'Keperluan kunjungan wajib diisi';
         }
+        if (draft.escortName.trim().isEmpty) {
+          errors['escortName'] =
+              'Pendamping / Liaison Officer (LO) wajib diisi';
+        }
+        if (!hasAssignmentLetter) {
+          errors['assignmentLetter'] =
+              'Nomor atau unggah foto Surat Tugas / Undangan wajib diisi';
+        }
         if (draft.guaranteedIdType == IdentityType.lainnya &&
             draft.guaranteedIdTypeOther.trim().isEmpty) {
           errors['guaranteedIdTypeOther'] = 'Sebutkan jenis identitas lainnya';
         }
         if (!draft.idVerifiedVisually) {
           errors['idVerifiedVisually'] =
-              'Verifikasi visual identitas ketua rombongan wajib dikonfirmasi';
+              'Verifikasi identitas perwakilan / ketua wajib dikonfirmasi';
         }
-        if (!hasFace) {
-          errors['facePhoto'] = 'Foto wajah ketua rombongan wajib diambil';
-        }
-        if (!draft.isCollectiveCard && selectedIds.length != draft.personCount) {
+        if (draft.isCollectiveCard) {
+          if (selectedIds.isEmpty) {
+            errors['visitorCard'] =
+                'Pilih minimal 1 Nomor Kartu Visitor Khusus perwakilan';
+          }
+        } else if (selectedIds.length != draft.personCount) {
           errors['visitorCard'] =
-              'Pilih ${draft.personCount} kartu sesuai jumlah orang, atau aktifkan Kartu Kolektif / Tanpa Kartu Satuan';
+              'Pilih ${draft.personCount} Nomor Kartu Visitor Khusus, atau aktifkan Kartu Kolektif (min. 1 kartu)';
         }
 
       case VisitCategory.darurat:
-        if (draft.emergencyCategory.trim().isEmpty) {
-          errors['emergencyCategory'] = 'Pilih kategori darurat';
+        if (draft.visitorName.trim().isEmpty) {
+          errors['visitorName'] = 'Nama petugas / unit darurat wajib diisi';
         }
         if (draft.companyName.trim().isEmpty) {
-          errors['companyName'] = 'Nama instansi / kesatuan darurat wajib diisi';
+          errors['companyName'] = 'Asal unit / instansi darurat wajib diisi';
         }
-        if (draft.hostTarget.trim().isEmpty) {
-          errors['hostTarget'] = 'Area tujuan wajib diisi';
-        }
-        if (draft.escortName.trim().isEmpty) {
-          errors['escortName'] = 'Nama satpam / staf pengawal wajib diisi';
-        }
-        if (!draft.bypassCard && selectedIds.isEmpty) {
-          errors['visitorCard'] =
-              'Pilih kartu darurat atau aktifkan Bypass Tanpa Kartu';
+        if (draft.hostTarget.trim().isEmpty &&
+            draft.visitPurpose.trim().isEmpty) {
+          errors['hostTarget'] = 'Alasan / lokasi darurat wajib diisi';
         }
     }
 
