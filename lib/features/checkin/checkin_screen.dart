@@ -151,13 +151,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
     for (final ctrl in _reactiveControllers) {
       ctrl.addListener(_onInputChanged);
     }
-    CameraConnectionStore.instance.addListener(_onCameraStoreChanged);
-    CameraConnectionStore.instance.ensureLoaded();
   }
 
   @override
   void dispose() {
-    CameraConnectionStore.instance.removeListener(_onCameraStoreChanged);
     for (final ctrl in _reactiveControllers) {
       ctrl.removeListener(_onInputChanged);
       ctrl.dispose();
@@ -166,10 +163,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
   }
 
   void _onInputChanged() {
-    if (mounted) setState(() {});
-  }
-
-  void _onCameraStoreChanged() {
     if (mounted) setState(() {});
   }
 
@@ -306,16 +299,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
             'Tersedia ${picked.length} kartu dari $target orang yang dibutuhkan',
           ),
         ),
-      );
-    }
-  }
-
-  Future<void> _connectCamera() async {
-    final connected = await LiveCameraDialog.connectCamera(context);
-    if (connected && mounted) {
-      final label = CameraConnectionStore.instance.deviceLabel ?? 'Kamera';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Kamera terhubung: $label')),
       );
     }
   }
@@ -1756,7 +1739,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final shownIdLabel = _currentIdLabel();
     final combinedCheckError =
         errors['idVerifiedVisually'] ?? errors['privacyConsent'];
-    final connectedCameraLabel = CameraConnectionStore.instance.deviceLabel;
 
     return _FormSection(
       title: 'Verifikasi identitas, foto wajah & validasi',
@@ -1867,41 +1849,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
                         ),
                       ),
                       OutlinedButton.icon(
-                        onPressed: _connectCamera,
-                        icon: const Icon(LucideIcons.video, size: 15),
-                        label: const Text('Connect Kamera'),
-                      ),
-                      OutlinedButton.icon(
                         onPressed: () =>
                             _captureLiveSelfie(preferCamera: false),
                         icon: const Icon(LucideIcons.image, size: 15),
                         label: const Text('Dari File'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: connectedCameraLabel != null
-                              ? p.success
-                              : p.textMuted,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          connectedCameraLabel != null
-                              ? 'Kamera terhubung: $connectedCameraLabel'
-                              : 'Belum memilih kamera — klik Connect Kamera atau langsung Ambil Foto',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.labelSmall,
-                        ),
                       ),
                     ],
                   ),
