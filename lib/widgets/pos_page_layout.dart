@@ -22,14 +22,21 @@ class PosPageLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final horizontalPadding = screenWidth < 600
+        ? 16.0
+        : (screenWidth < 1200 ? 20.0 : 28.0);
+    final verticalPadding = screenWidth < 600 ? 16.0 : 24.0;
     final scrollView = SizedBox.expand(
       child: SingleChildScrollView(
         controller: scrollController,
         physics: onRefresh != null
             ? const AlwaysScrollableScrollPhysics()
             : null,
-        padding: EdgeInsets.all(isMobile ? 16 : 24),
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: verticalPadding,
+        ),
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -44,7 +51,7 @@ class PosPageLayout extends StatelessWidget {
                     subtitle: subtitle,
                     actions: actions,
                   ),
-                  SizedBox(height: isMobile ? 16 : 20),
+                  SizedBox(height: screenWidth < 600 ? 16 : 20),
                   ...children,
                 ],
               ),
@@ -110,7 +117,13 @@ class PosPageHeader extends StatelessWidget {
             children: [
               heading,
               const SizedBox(height: 12),
-              actionWrap,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.start,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: actions,
+              ),
             ],
           );
         }

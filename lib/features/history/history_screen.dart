@@ -242,7 +242,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         _filterChip('Dipinjam', _HistoryFilter.active),
                         _filterChip('Selesai', _HistoryFilter.completed),
                         _filterChip('Overstay', _HistoryFilter.overstay),
-                        _filterChip('Rombongan / Darurat', _HistoryFilter.special),
+                        _filterChip('Instansi / Darurat', _HistoryFilter.special),
                         OutlinedButton.icon(
                           onPressed: _pickRange,
                           icon: const Icon(LucideIcons.calendar, size: 15),
@@ -366,11 +366,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
         border: Border.all(color: p.border),
       ),
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 960),
-          child: DataTable(
+      child: LayoutBuilder(
+        builder: (context, tableConstraints) {
+          final minWidth = tableConstraints.maxWidth > 960
+              ? tableConstraints.maxWidth
+              : 960.0;
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: minWidth),
+              child: DataTable(
             headingRowColor: WidgetStatePropertyAll(p.surfaceSubtle),
             dividerThickness: 1,
             columnSpacing: 20,
@@ -416,7 +421,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           ),
                         ),
                         Text(
-                          '${v.companyName}${v.phoneNumber.isNotEmpty ? ' · ${v.phoneNumber}' : ''}',
+                          [
+                            if (v.companyName.trim().isNotEmpty)
+                              v.companyName.trim(),
+                            if (v.phoneNumber.trim().isNotEmpty)
+                              v.phoneNumber.trim(),
+                          ].join(' · ').ifEmpty('-'),
                           style: textTheme.labelSmall,
                         ),
                       ],
@@ -463,7 +473,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
               );
             }).toList(),
           ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -500,18 +512,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       VisitorCardBadge(
                         cardNumber: v.displayCardTag,
                         tone: tone,
                       ),
-                      const SizedBox(width: 8),
                       StatusLabel(
                         label: overstay ? 'Overstay' : v.activeStatusLabel,
                         tone: tone,
                       ),
-                      const Spacer(),
                       Text(
                         DateFormatters.dateTime(v.checkInAt),
                         style: AppTheme.mono(
@@ -524,6 +537,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   const SizedBox(height: 10),
                   Text(
                     v.visitorName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: textTheme.titleSmall?.copyWith(
                       color: p.textPrimary,
                       fontWeight: FontWeight.w600,
@@ -531,7 +546,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${v.companyName} · ${v.visitPurpose}',
+                    [
+                      if (v.companyName.trim().isNotEmpty) v.companyName.trim(),
+                      if (v.visitPurpose.trim().isNotEmpty)
+                        v.visitPurpose.trim(),
+                    ].join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall,
                   ),
                 ],

@@ -52,12 +52,16 @@ class VisitorCardBadge extends StatelessWidget {
             ),
           ),
           SizedBox(width: large ? 8 : 6),
-          Text(
-            cardNumber,
-            style: AppTheme.mono(
-              color: textColor,
-              fontSize: large ? 15 : 12,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              cardNumber,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.mono(
+                color: textColor,
+                fontSize: large ? 15 : 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

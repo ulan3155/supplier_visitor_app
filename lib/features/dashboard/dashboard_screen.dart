@@ -371,7 +371,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   builder: (context, constraints) {
                     final cols = constraints.maxWidth >= 1120
                         ? 3
-                        : constraints.maxWidth >= 680
+                        : constraints.maxWidth >= 620
                             ? 2
                             : 1;
                     const gap = 16.0;
@@ -458,41 +458,118 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               SuspiciousReportStatus.selesai =>
                                 BadgeTone.completed,
                             };
-                            return Column(
-                              children: [
-                                if (idx > 0) const Divider(),
-                                ListTile(
-                                  onTap: () => SuspiciousReportSheet.show(
-                                    context,
-                                    report: r,
-                                    currentUser: widget.currentUser,
-                                    services: widget.services,
-                                  ),
-                                  leading: VisitorCardBadge(
-                                    cardNumber: r.idLabel,
-                                    tone: rTone,
-                                  ),
-                                  title: Text(
-                                    '${r.visitorName}${r.companyName.isNotEmpty ? ' (${r.companyName})' : ''} — ${r.suspicionReason}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w500,
+                                return Column(
+                                  children: [
+                                    if (idx > 0) const Divider(),
+                                    InkWell(
+                                      onTap: () => SuspiciousReportSheet.show(
+                                        context,
+                                        report: r,
+                                        currentUser: widget.currentUser,
+                                        services: widget.services,
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 16,
+                                          vertical: 12,
+                                        ),
+                                        child: LayoutBuilder(
+                                          builder: (context, rowConstraints) {
+                                            final titleText =
+                                                '${r.visitorName}${r.companyName.isNotEmpty ? ' (${r.companyName})' : ''} — ${r.suspicionReason}';
+                                            final subText =
+                                                '${DateFormatters.dateTime(r.createdAt)} · Pelapor: ${r.reportedByName}';
+                                            if (rowConstraints.maxWidth < 520) {
+                                              return Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      VisitorCardBadge(
+                                                        cardNumber: r.idLabel,
+                                                        tone: rTone,
+                                                      ),
+                                                      const Spacer(),
+                                                      StatusLabel(
+                                                        label: r.status.label,
+                                                        tone: rTone,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  Text(
+                                                    titleText,
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: textTheme.bodyMedium
+                                                        ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    subText,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: textTheme.bodySmall,
+                                                  ),
+                                                ],
+                                              );
+                                            }
+                                            return Row(
+                                              children: [
+                                                VisitorCardBadge(
+                                                  cardNumber: r.idLabel,
+                                                  tone: rTone,
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        titleText,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: textTheme
+                                                            .bodyMedium
+                                                            ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        subText,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style:
+                                                            textTheme.bodySmall,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                StatusLabel(
+                                                  label: r.status.label,
+                                                  tone: rTone,
+                                                ),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    '${DateFormatters.dateTime(r.createdAt)} · Pelapor: ${r.reportedByName}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.bodySmall,
-                                  ),
-                                  trailing: StatusLabel(
-                                    label: r.status.label,
-                                    tone: rTone,
-                                  ),
-                                ),
-                              ],
-                            );
+                                  ],
+                                );
                           }).toList(),
                         ),
                       ),
@@ -522,10 +599,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         .map((entry) {
                       final idx = entry.key;
                       final v = entry.value;
+                      final completedTitle =
+                          '${v.visitorName}${v.companyName.isNotEmpty ? ' (${v.companyName})' : ''} — ${v.visitPurpose}';
+                      final completedSub =
+                          'Masuk ${DateFormatters.time(v.checkInAt)} · Keluar ${v.checkOutAt != null ? DateFormatters.time(v.checkOutAt!) : '-'}';
                       return Column(
                         children: [
                           if (idx > 0) const Divider(),
-                          ListTile(
+                          InkWell(
                             onTap: () => VisitDetailSheet.show(
                               context,
                               visit: v,
@@ -533,25 +614,86 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               services: widget.services,
                               overstayHours: widget.settings.overstayHours,
                             ),
-                            leading: VisitorCardBadge(
-                              cardNumber: v.displayCardTag,
-                              tone: BadgeTone.completed,
-                            ),
-                            title: Text(
-                              '${v.visitorName} (${v.companyName}) — ${v.visitPurpose}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w500,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
                               ),
-                            ),
-                            subtitle: Text(
-                              'Masuk ${DateFormatters.time(v.checkInAt)} · Keluar ${v.checkOutAt != null ? DateFormatters.time(v.checkOutAt!) : '-'}',
-                              style: textTheme.bodySmall,
-                            ),
-                            trailing: const StatusLabel(
-                              label: 'Selesai',
-                              tone: BadgeTone.completed,
+                              child: LayoutBuilder(
+                                builder: (context, rowConstraints) {
+                                  if (rowConstraints.maxWidth < 520) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            VisitorCardBadge(
+                                              cardNumber: v.displayCardTag,
+                                              tone: BadgeTone.completed,
+                                            ),
+                                            const Spacer(),
+                                            const StatusLabel(
+                                              label: 'Selesai',
+                                              tone: BadgeTone.completed,
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          completedTitle,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          completedSub,
+                                          style: textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    children: [
+                                      VisitorCardBadge(
+                                        cardNumber: v.displayCardTag,
+                                        tone: BadgeTone.completed,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              completedTitle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              completedSub,
+                                              style: textTheme.bodySmall,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      const StatusLabel(
+                                        label: 'Selesai',
+                                        tone: BadgeTone.completed,
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         ],
@@ -610,7 +752,7 @@ class _StatCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             meta,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: textTheme.labelSmall,
           ),

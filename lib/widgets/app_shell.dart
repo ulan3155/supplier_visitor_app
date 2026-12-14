@@ -97,7 +97,9 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.sizeOf(context).width >= 960;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isDesktop = screenWidth >= 1024;
+    final isTablet = screenWidth >= 640 && screenWidth < 1024;
     final items = _navItems;
     final activeIndex = items.indexWhere((e) => e.id == _selectedId);
     final safeIndex = activeIndex >= 0 ? activeIndex : 0;
@@ -140,6 +142,25 @@ class _AppShellState extends State<AppShell> {
                         ),
                         Expanded(child: content),
                       ],
+                    ),
+                  );
+                }
+
+                if (isTablet) {
+                  return Scaffold(
+                    body: SafeArea(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildTabletRail(
+                            context,
+                            items: items,
+                            selectedId: currentId,
+                            activeCount: activeCount,
+                          ),
+                          Expanded(child: content),
+                        ],
+                      ),
                     ),
                   );
                 }
@@ -379,6 +400,143 @@ class _AppShellState extends State<AppShell> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTabletRail(
+    BuildContext context, {
+    required List<_NavItem> items,
+    required String selectedId,
+    required int activeCount,
+  }) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      width: 84,
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border(right: BorderSide(color: p.border)),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Tooltip(
+              message: '${AppConfig.appName} — Pos Keamanan',
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: p.accent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  LucideIcons.shieldCheck,
+                  size: 18,
+                  color: p.accentOn,
+                ),
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              children: items.map((item) {
+                final selected = item.id == selectedId;
+                final showBadge =
+                    (item.id == 'dashboard' || item.id == 'checkout') &&
+                        activeCount > 0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Tooltip(
+                    message: item.label,
+                    child: InkWell(
+                      onTap: () => setState(() => _selectedId = item.id),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? p.accentTint : Colors.transparent,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: selected
+                                ? p.accent.withValues(alpha: 0.4)
+                                : Colors.transparent,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Badge(
+                              isLabelVisible: showBadge,
+                              backgroundColor: p.accent,
+                              textColor: p.accentOn,
+                              label: Text('$activeCount'),
+                              child: Icon(
+                                item.icon,
+                                size: 18,
+                                color: selected ? p.accentInk : p.textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              item.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: textTheme.labelSmall?.copyWith(
+                                fontSize: 10,
+                                color: selected ? p.accentInk : p.textSecondary,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              children: [
+                IconButton(
+                  onPressed: widget.services.themeController.toggle,
+                  icon: Icon(
+                    context.isDarkShift ? LucideIcons.sun : LucideIcons.moon,
+                    size: 18,
+                    color: p.textSecondary,
+                  ),
+                  tooltip: context.isDarkShift
+                      ? 'Ubah ke Light Industrial'
+                      : 'Ubah ke Dark Shift',
+                ),
+                const SizedBox(height: 4),
+                IconButton(
+                  onPressed: widget.services.authRepository.signOut,
+                  icon: Icon(
+                    LucideIcons.logOut,
+                    size: 18,
+                    color: p.danger,
+                  ),
+                  tooltip: 'Keluar (${widget.currentUser.name})',
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

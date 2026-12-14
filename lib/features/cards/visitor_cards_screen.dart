@@ -126,6 +126,47 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
     }
   }
 
+  Future<void> _confirmDeleteCard(VisitorCard card) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus kartu VISITOR'),
+        content: Text(
+          'Hapus permanen kartu ${card.cardNumber} dari Master Kartu?',
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.palette.danger,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      await widget.services.visitorCardRepository.deleteCard(card);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Kartu ${card.cardNumber} dihapus')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menghapus kartu: $e')),
+        );
+      }
+    }
+  }
+
   void _showCardDetailModal(VisitorCard card) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
@@ -279,13 +320,15 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
         else
           LayoutBuilder(
             builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 1160
-                  ? 4
-                  : constraints.maxWidth >= 820
-                      ? 3
-                      : constraints.maxWidth >= 500
-                          ? 2
-                          : 1;
+              final cols = constraints.maxWidth >= 1220
+                  ? 5
+                  : constraints.maxWidth >= 920
+                      ? 4
+                      : constraints.maxWidth >= 620
+                          ? 3
+                          : constraints.maxWidth >= 420
+                              ? 2
+                              : 1;
 
               return GridView.builder(
                 shrinkWrap: true,
@@ -385,9 +428,7 @@ class _VisitorCardsScreenState extends State<VisitorCardsScreen> {
                                       : 'Nonaktifkan kartu',
                                 ),
                                 IconButton(
-                                  onPressed: () => widget
-                                      .services.visitorCardRepository
-                                      .deleteCard(card),
+                                  onPressed: () => _confirmDeleteCard(card),
                                   icon: Icon(
                                     LucideIcons.trash2,
                                     size: 16,

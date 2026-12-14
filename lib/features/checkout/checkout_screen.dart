@@ -214,8 +214,8 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
                         'Semua (${activeVisits.length})',
                         _CheckOutFilter.all,
                       ),
-                      _chip('Perorangan', _CheckOutFilter.reguler),
-                      _chip('Rombongan', _CheckOutFilter.instansi),
+                      _chip('Reguler', _CheckOutFilter.reguler),
+                      _chip('Instansi', _CheckOutFilter.instansi),
                       _chip('Darurat', _CheckOutFilter.darurat),
                       _chip('Overstay', _CheckOutFilter.overstay),
                     ],
@@ -260,7 +260,7 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
                   builder: (context, constraints) {
                     final cols = constraints.maxWidth >= 1120
                         ? 3
-                        : constraints.maxWidth >= 680
+                        : constraints.maxWidth >= 620
                             ? 2
                             : 1;
                     const gap = 16.0;
@@ -438,7 +438,9 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
                     separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, index) {
                       final v = completedToday[index];
-                      return ListTile(
+                      final subText =
+                          'Masuk ${DateFormatters.time(v.checkInAt)} · Keluar ${v.checkOutAt != null ? DateFormatters.time(v.checkOutAt!) : '-'} · Durasi ${DateFormatters.duration(v.elapsedDuration())}${v.checkOutNotes.isNotEmpty ? ' · ${v.checkOutNotes}' : ''}';
+                      return InkWell(
                         onTap: () => VisitDetailSheet.show(
                           context,
                           visit: v,
@@ -446,23 +448,88 @@ class _CheckOutScreenState extends State<CheckOutScreen> {
                           services: widget.services,
                           overstayHours: overstayHours,
                         ),
-                        leading: VisitorCardBadge(
-                          cardNumber: v.displayCardTag,
-                          tone: BadgeTone.completed,
-                        ),
-                        title: Text(
-                          v.displayPrimaryTitle,
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
                           ),
-                        ),
-                        subtitle: Text(
-                          'Masuk ${DateFormatters.time(v.checkInAt)} · Keluar ${v.checkOutAt != null ? DateFormatters.time(v.checkOutAt!) : '-'} · Durasi ${DateFormatters.duration(v.elapsedDuration())}${v.checkOutNotes.isNotEmpty ? ' · ${v.checkOutNotes}' : ''}',
-                          style: textTheme.bodySmall,
-                        ),
-                        trailing: const StatusLabel(
-                          label: 'Selesai',
-                          tone: BadgeTone.completed,
+                          child: LayoutBuilder(
+                            builder: (context, rowConstraints) {
+                              if (rowConstraints.maxWidth < 520) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        VisitorCardBadge(
+                                          cardNumber: v.displayCardTag,
+                                          tone: BadgeTone.completed,
+                                        ),
+                                        const Spacer(),
+                                        const StatusLabel(
+                                          label: 'Selesai',
+                                          tone: BadgeTone.completed,
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      v.displayPrimaryTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      subText,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodySmall,
+                                    ),
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  VisitorCardBadge(
+                                    cardNumber: v.displayCardTag,
+                                    tone: BadgeTone.completed,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          v.displayPrimaryTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          subText,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  const StatusLabel(
+                                    label: 'Selesai',
+                                    tone: BadgeTone.completed,
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       );
                     },

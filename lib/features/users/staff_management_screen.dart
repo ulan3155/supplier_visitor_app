@@ -93,15 +93,16 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
     final emailCtrl = TextEditingController();
     final passCtrl = TextEditingController();
     var role = UserRole.security;
+    String? dialogError;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => Dialog(
-          insetPadding: const EdgeInsets.all(20),
+          insetPadding: const EdgeInsets.all(16),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -112,22 +113,46 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 16),
+                  if (dialogError != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: ctx.palette.dangerTint,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        dialogError!,
+                        style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                              color: ctx.palette.danger,
+                            ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Nama lengkap'),
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Nama lengkap *',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: emailCtrl,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email login'),
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Email login *',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: passCtrl,
                     obscureText: true,
+                    textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
-                      labelText: 'Kata sandi awal (min. 6 karakter)',
+                      labelText: 'Kata sandi awal (min. 6 karakter) *',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -156,7 +181,29 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                       ),
                       const SizedBox(width: 8),
                       FilledButton(
-                        onPressed: () => Navigator.of(ctx).pop(true),
+                        onPressed: () {
+                          if (nameCtrl.text.trim().isEmpty) {
+                            setDialogState(
+                              () => dialogError = 'Nama lengkap wajib diisi.',
+                            );
+                            return;
+                          }
+                          final email = emailCtrl.text.trim();
+                          if (email.isEmpty || !email.contains('@')) {
+                            setDialogState(
+                              () => dialogError = 'Format email tidak valid.',
+                            );
+                            return;
+                          }
+                          if (passCtrl.text.length < 6) {
+                            setDialogState(
+                              () => dialogError =
+                                  'Kata sandi minimal 6 karakter.',
+                            );
+                            return;
+                          }
+                          Navigator.of(ctx).pop(true);
+                        },
                         child: const Text('Buat akun'),
                       ),
                     ],

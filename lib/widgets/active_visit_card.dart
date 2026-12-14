@@ -32,11 +32,12 @@ class ActiveVisitCard extends StatelessWidget {
         ? BadgeTone.overstay
         : (visit.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
 
+    final compact = MediaQuery.sizeOf(context).width < 420;
     return InkWell(
       onTap: onTapDetail,
       borderRadius: BorderRadius.circular(AppTheme.radiusCard),
       child: Container(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.all(compact ? 16 : 20),
         decoration: BoxDecoration(
           color: p.surface,
           borderRadius: BorderRadius.circular(AppTheme.radiusCard),
@@ -50,13 +51,16 @@ class ActiveVisitCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                VisitorCardBadge(
-                  cardNumber: visit.displayCardTag,
-                  tone: badgeTone,
-                  large: true,
+                Flexible(
+                  child: VisitorCardBadge(
+                    cardNumber: visit.displayCardTag,
+                    tone: badgeTone,
+                    large: !compact,
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [

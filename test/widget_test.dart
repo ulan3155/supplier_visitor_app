@@ -5,6 +5,7 @@ import 'package:supplier_visitor_app/core/theme/app_theme.dart';
 import 'package:supplier_visitor_app/core/theme/theme_controller.dart';
 import 'package:supplier_visitor_app/main.dart';
 import 'package:supplier_visitor_app/models/visit.dart';
+import 'package:supplier_visitor_app/widgets/active_visit_card.dart';
 import 'package:supplier_visitor_app/widgets/card_number_checkout_dialog.dart';
 import 'package:supplier_visitor_app/widgets/checkout_confirm_dialog.dart';
 import 'package:supplier_visitor_app/widgets/pos_page_layout.dart';
@@ -167,5 +168,89 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Master Kartu VISITOR'), findsOneWidget);
+  });
+
+  testWidgets(
+      'PosPageLayout & ActiveVisitCard render overflow-free across Phone, Tablet, and Desktop 1080p',
+      (tester) async {
+    final sampleVisit = Visit(
+      id: 'v2',
+      visitCategory: VisitCategory.instansi,
+      visitorName: 'Siti Rahmawati',
+      companyName: 'PT Mitra Solusi Nusantara',
+      positionTitle: 'Kepala Divisi',
+      phoneNumber: '081377419001',
+      personCount: 3,
+      vehicleType: 'Mobil',
+      vehiclePlate: 'B 1029 PQA',
+      visitPurpose: 'Audit Sistem Keamanan & Infrastruktur',
+      hostTarget: 'Direksi / Manajemen',
+      escortName: 'Bpk. Hendra (LO)',
+      visitorCardId: 'VIS-03',
+      visitorCardNumber: 'VIS-03',
+      visitorCardIds: const ['VIS-03', 'VIS-04', 'VIS-05'],
+      visitorCardNumbers: const ['VIS-03', 'VIS-04', 'VIS-05'],
+      checkInAt: DateTime.now().subtract(const Duration(hours: 1)),
+      status: VisitStatus.dipinjam,
+      checkInOfficerId: 'u1',
+      checkInOfficerName: 'Budi',
+      cardReturned: false,
+      updatedAt: DateTime.now(),
+    );
+
+    const viewports = <Size>[
+      Size(360, 800), // Handphone compact
+      Size(768, 1024), // Tablet portrait
+      Size(1024, 768), // Tablet landscape
+      Size(1920, 1080), // Desktop 1080p
+    ];
+
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final viewport in viewports) {
+      tester.view.physicalSize = viewport;
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.buildDark(),
+          home: Scaffold(
+            body: PosPageLayout(
+              title: 'Dashboard',
+              subtitle: 'Pos Security Gerbang Utama',
+              actions: [
+                OutlinedButton(
+                  onPressed: () {},
+                  child: const Text('Check-Out Nomor Kartu'),
+                ),
+                FilledButton(
+                  onPressed: () {},
+                  child: const Text('Tambah Kunjungan'),
+                ),
+              ],
+              children: [
+                ActiveVisitCard(
+                  key: const Key('sample-active-card'),
+                  visit: sampleVisit,
+                  overstayHours: 4,
+                  onCheckOut: () {},
+                  onTapDetail: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'Unexpected layout overflow at viewport $viewport',
+      );
+      final cardSize = tester.getSize(find.byKey(const Key('sample-active-card')));
+      expect(cardSize.width, lessThanOrEqualTo(1400));
+    }
   });
 }

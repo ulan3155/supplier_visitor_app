@@ -95,7 +95,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isWide = MediaQuery.sizeOf(context).width >= 900;
+    final width = MediaQuery.sizeOf(context).width;
+    final isWide = width >= 960;
+    final isTablet = width >= 600 && width < 960;
 
     return Scaffold(
       body: SafeArea(
@@ -103,9 +105,9 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(
-                isWide ? 24 : 16,
+                isWide ? 28 : (isTablet ? 24 : 16),
                 12,
-                isWide ? 24 : 16,
+                isWide ? 28 : (isTablet ? 24 : 16),
                 4,
               ),
               child: Align(
@@ -130,19 +132,21 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Center(
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
-                    isWide ? 24 : 16,
+                    isWide ? 28 : (isTablet ? 24 : 16),
                     8,
-                    isWide ? 24 : 16,
+                    isWide ? 28 : (isTablet ? 24 : 16),
                     24,
                   ),
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: isWide ? 880 : 420),
+                    constraints: BoxConstraints(
+                      maxWidth: isWide ? (width >= 1280 ? 960 : 880) : (isTablet ? 480 : 420),
+                    ),
                     child: isWide
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Expanded(child: _buildBrandPanel(context)),
-                              const SizedBox(width: 48),
+                              SizedBox(width: width >= 1200 ? 52 : 32),
                               SizedBox(
                                 width: 400,
                                 child: _buildFormCard(context),
@@ -272,12 +276,15 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 12),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(LucideIcons.creditCard, size: 15, color: p.textMuted),
                   const SizedBox(width: 8),
-                  Text(
-                    'Verifikasi nomor kartu VISITOR saat pengembalian untuk Check-Out cepat',
-                    style: textTheme.labelSmall,
+                  Expanded(
+                    child: Text(
+                      'Verifikasi nomor kartu VISITOR saat pengembalian untuk Check-Out cepat',
+                      style: textTheme.labelSmall,
+                    ),
                   ),
                 ],
               ),
