@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "96919314798",
-    "project_id": "supplier-visitor-app",
-    "storage_bucket": "supplier-visitor-app.firebasestorage.app"
+    "project_number": "691325669030",
+    "project_id": "visitor-management-app-2b848",
+    "storage_bucket": "visitor-management-app-2b848.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:96919314798:android:f15d394de998da2bf1617f",
+        "mobilesdk_app_id": "1:691325669030:android:570447f6fef688c550ae67",
         "android_client_info": {
           "package_name": "com.example.supplier_visitor_app"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyA46pbJs2rOr80DV_EFA56jnqUE-myErSs"
+          "current_key": "AIzaSyAOp83m-CO6zeQUhQO0YoSZMW-y4umMxGI"
         }
       ],
       "services": {

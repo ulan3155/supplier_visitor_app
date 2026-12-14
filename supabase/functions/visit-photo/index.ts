@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 
-const FIREBASE_PROJECT_ID = "supplier-visitor-app";
+const FIREBASE_PROJECT_ID = "visitor-management-app-2b848";
 const BUCKET_NAME = "visit-evidence";
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_PATH_RE =
