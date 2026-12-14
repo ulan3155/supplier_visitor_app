@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -598,6 +599,76 @@ class VisitDetailSheet extends StatelessWidget {
     checkOutNotesCtrl.dispose();
   }
 
+  Future<void> _handleUploadSuratTugas(BuildContext context) async {
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+      );
+      if (picked == null || !context.mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Ukuran file maksimal 10 MB.'),
+            ),
+          );
+        }
+        return;
+      }
+      final ext = (picked.extension ?? '').toLowerCase();
+      final isPdf = ext == 'pdf' ||
+          picked.name.toLowerCase().endsWith('.pdf') ||
+          (bytes.length >= 4 &&
+              bytes[0] == 0x25 &&
+              bytes[1] == 0x50 &&
+              bytes[2] == 0x44 &&
+              bytes[3] == 0x46);
+
+      final uploadedPath =
+          await services.imageStorageRepository.uploadEvidence(
+        visitId: visit.id,
+        type: EvidenceType.fotoSuratTugas,
+        rawBytes: bytes,
+        isPdf: isPdf,
+      );
+      await services.visitRepository.updateVisitByAdmin(
+        original: visit,
+        visitorName: visit.visitorName,
+        companyName: visit.companyName,
+        phoneNumber: visit.phoneNumber,
+        visitPurpose: visit.visitPurpose,
+        hostTarget: visit.hostTarget,
+        vehiclePlate: visit.vehiclePlate,
+        notes: visit.notes,
+        assignmentLetterPhotoPath: uploadedPath,
+      );
+      if (context.mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isPdf
+                  ? 'Surat Tugas (PDF) berhasil dilampirkan'
+                  : 'Foto Surat Tugas berhasil dilampirkan',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gagal mengunggah surat tugas: ${e.toString().replaceFirst('Exception: ', '')}',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _handleDelete(BuildContext context) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -661,8 +732,13 @@ class VisitDetailSheet extends StatelessWidget {
         ('Foto Wajah (Live Selfie)', visit.facePhotoPath!),
       if (visit.assignmentLetterPhotoPath != null &&
           visit.assignmentLetterPhotoPath!.isNotEmpty)
-        ('Surat Tugas / SPK', visit.assignmentLetterPhotoPath!),
+        ('Surat Tugas / Surat Kerja', visit.assignmentLetterPhotoPath!),
     ];
+    final hasLetterFile = visit.assignmentLetterPhotoPath != null &&
+        visit.assignmentLetterPhotoPath!.trim().isNotEmpty;
+    final showAttachmentsSection = evidencePaths.isNotEmpty ||
+        visit.visitCategory == VisitCategory.instansi ||
+        (currentUser.isAdmin && !isDarurat);
 
     final compact = MediaQuery.sizeOf(context).width < 480;
 
@@ -805,49 +881,118 @@ class VisitDetailSheet extends StatelessWidget {
                         child: Text(visit.notes, style: textTheme.bodyMedium),
                       ),
                     ],
-                    if (evidencePaths.isNotEmpty) ...[
+                    if (showAttachmentsSection) ...[
                       const SizedBox(height: 20),
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            'Lampiran foto bukti',
+                            'Lampiran Foto & Surat Tugas',
                             style: textTheme.labelMedium,
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '(Ketuk untuk perbesar / download)',
-                            style: textTheme.labelSmall?.copyWith(
-                              color: p.textMuted,
+                          if (evidencePaths.isNotEmpty)
+                            Text(
+                              '(Ketuk untuk perbesar / download)',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: p.textMuted,
+                              ),
                             ),
-                          ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: evidencePaths.map((item) {
-                          final dateTag = DateFormatters.dateShort(
-                            visit.checkInAt,
-                          ).replaceAll('/', '-');
-                          final isPdf =
-                              ImageStorageRepository.isPdfPath(item.$2);
-                          final ext = isPdf ? 'pdf' : 'jpg';
-                          final slug = item.$1.toLowerCase().contains('surat')
-                              ? 'surat_tugas'
-                              : 'foto_wajah';
-                          return EvidenceThumbnailCard(
-                            label: isPdf ? '${item.$1} (PDF)' : item.$1,
-                            path: item.$2,
-                            fileName: '${slug}_${visit.visitorName}_$dateTag.$ext',
-                            subtitle:
-                                '${visit.displayPrimaryTitle} · ${DateFormatters.dateTime(visit.checkInAt)}',
-                            services: services,
-                            width: 144,
-                            imageHeight: 92,
-                          );
-                        }).toList(),
-                      ),
+                      const SizedBox(height: 10),
+                      if (evidencePaths.isNotEmpty)
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: evidencePaths.map((item) {
+                            final dateTag = DateFormatters.dateShort(
+                              visit.checkInAt,
+                            ).replaceAll('/', '-');
+                            final isPdf =
+                                ImageStorageRepository.isPdfPath(item.$2);
+                            final ext = isPdf ? 'pdf' : 'jpg';
+                            final slug = item.$1.toLowerCase().contains('surat')
+                                ? 'surat_tugas'
+                                : 'foto_wajah';
+                            return EvidenceThumbnailCard(
+                              label: isPdf ? '${item.$1} (PDF)' : item.$1,
+                              path: item.$2,
+                              fileName:
+                                  '${slug}_${visit.visitorName}_$dateTag.$ext',
+                              subtitle:
+                                  '${visit.displayPrimaryTitle} · ${DateFormatters.dateTime(visit.checkInAt)}',
+                              services: services,
+                              width: 152,
+                              imageHeight: 96,
+                            );
+                          }).toList(),
+                        ),
+                      if (!hasLetterFile && !isDarurat) ...[
+                        if (evidencePaths.isNotEmpty)
+                          const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: p.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    LucideIcons.fileText,
+                                    size: 16,
+                                    color: p.textMuted,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Foto / PDF Surat Tugas belum diunggah',
+                                    style: textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                              if (currentUser.isAdmin)
+                                OutlinedButton.icon(
+                                  onPressed: () =>
+                                      _handleUploadSuratTugas(context),
+                                  icon: const Icon(LucideIcons.upload, size: 14),
+                                  label: const Text('Unggah Surat (Foto/PDF)'),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ] else if (hasLetterFile && currentUser.isAdmin) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () => _handleUploadSuratTugas(context),
+                          icon: const Icon(LucideIcons.upload, size: 14),
+                          label: const Text('Ganti Surat Tugas (Foto/PDF)'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ],
                 ),

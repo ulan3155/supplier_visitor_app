@@ -60,6 +60,7 @@ abstract class VisitRepository {
     IdentityType? guaranteedIdType,
     String? guaranteedIdTypeOther,
     String? checkOutNotes,
+    String? assignmentLetterPhotoPath,
   });
 
   /// Admin-only deletion (also frees all assigned VISITOR cards if still active).
@@ -364,6 +365,7 @@ class FirestoreVisitRepository implements VisitRepository {
     IdentityType? guaranteedIdType,
     String? guaranteedIdTypeOther,
     String? checkOutNotes,
+    String? assignmentLetterPhotoPath,
   }) async {
     final resolvedIdType = guaranteedIdType ?? original.guaranteedIdType;
     final payload = <String, dynamic>{
@@ -386,6 +388,10 @@ class FirestoreVisitRepository implements VisitRepository {
           ? (guaranteedIdTypeOther ?? original.guaranteedIdTypeOther).trim()
           : '',
       if (checkOutNotes != null) 'checkOutNotes': checkOutNotes.trim(),
+      if (assignmentLetterPhotoPath != null)
+        'assignmentLetterPhotoPath': assignmentLetterPhotoPath.trim().isEmpty
+            ? null
+            : assignmentLetterPhotoPath.trim(),
       'updatedAt': Timestamp.fromDate(DateTime.now()),
     };
     await _visitsRef.doc(original.id).update(payload);
@@ -594,6 +600,7 @@ class SupabaseVisitRepository implements VisitRepository {
     IdentityType? guaranteedIdType,
     String? guaranteedIdTypeOther,
     String? checkOutNotes,
+    String? assignmentLetterPhotoPath,
   }) async {
     final resolvedIdType = guaranteedIdType ?? original.guaranteedIdType;
     await _client.from('kunjungan').update({
@@ -616,6 +623,10 @@ class SupabaseVisitRepository implements VisitRepository {
           ? (guaranteedIdTypeOther ?? original.guaranteedIdTypeOther).trim()
           : '',
       if (checkOutNotes != null) 'check_out_notes': checkOutNotes.trim(),
+      if (assignmentLetterPhotoPath != null)
+        'assignment_letter_photo_path': assignmentLetterPhotoPath.trim().isEmpty
+            ? null
+            : assignmentLetterPhotoPath.trim(),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }).eq('id', original.id);
   }

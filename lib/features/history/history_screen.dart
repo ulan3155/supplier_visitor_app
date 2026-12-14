@@ -7,6 +7,7 @@ import '../../core/utils/date_formatters.dart';
 import '../../models/app_user.dart';
 import '../../models/pos_settings.dart';
 import '../../models/visit.dart';
+import '../../repositories/image_storage_repository.dart';
 import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visit_detail_sheet.dart';
 import '../../widgets/visitor_card_badge.dart';
@@ -387,6 +388,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               DataColumn(label: Text('Kartu')),
               DataColumn(label: Text('Pengunjung & Instansi')),
               DataColumn(label: Text('Keperluan & Tujuan')),
+              DataColumn(label: Text('Lampiran')),
               DataColumn(label: Text('Plat Kendaraan')),
               DataColumn(label: Text('Masuk')),
               DataColumn(label: Text('Keluar')),
@@ -443,6 +445,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ],
                     ),
                   ),
+                  DataCell(_buildAttachmentBadges(context, v)),
                   DataCell(
                     Text(
                       v.vehiclePlate.ifEmpty('-'),
@@ -555,12 +558,81 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall,
                   ),
+                  if ((v.facePhotoPath != null &&
+                          v.facePhotoPath!.trim().isNotEmpty) ||
+                      (v.assignmentLetterPhotoPath != null &&
+                          v.assignmentLetterPhotoPath!.trim().isNotEmpty)) ...[
+                    const SizedBox(height: 8),
+                    _buildAttachmentBadges(context, v),
+                  ],
                 ],
               ),
             ),
           );
         },
       ),
+    );
+  }
+
+  Widget _buildAttachmentBadges(BuildContext context, Visit v) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    final hasFace = v.facePhotoPath != null && v.facePhotoPath!.trim().isNotEmpty;
+    final hasLetter = v.assignmentLetterPhotoPath != null &&
+        v.assignmentLetterPhotoPath!.trim().isNotEmpty;
+    final isPdf = hasLetter &&
+        ImageStorageRepository.isPdfPath(v.assignmentLetterPhotoPath!);
+
+    if (!hasFace && !hasLetter) {
+      return Text(
+        '-',
+        style: textTheme.labelSmall?.copyWith(color: p.textMuted),
+      );
+    }
+
+    Widget pill(IconData icon, String label, {bool accent = false}) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+          color: accent ? p.accentTint : p.surfaceSubtle,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: accent ? p.accent.withValues(alpha: 0.35) : p.border,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 12,
+              color: accent ? p.accentInk : p.textSecondary,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: textTheme.labelSmall?.copyWith(
+                color: accent ? p.accentInk : p.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        if (hasFace) pill(LucideIcons.scanFace, 'Foto'),
+        if (hasLetter)
+          pill(
+            LucideIcons.fileText,
+            isPdf ? 'Surat PDF' : 'Surat',
+            accent: true,
+          ),
+      ],
     );
   }
 }
