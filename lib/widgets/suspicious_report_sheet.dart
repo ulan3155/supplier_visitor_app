@@ -7,6 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../core/utils/date_formatters.dart';
 import '../models/app_user.dart';
 import '../models/suspicious_report.dart';
+import 'evidence_photo_viewer.dart';
 import 'visitor_card_badge.dart';
 
 class SuspiciousReportSheet extends StatefulWidget {
@@ -241,28 +242,59 @@ class _SuspiciousReportSheetState extends State<SuspiciousReportSheet> {
                     const SizedBox(height: 16),
 
                     // Photos: KTP / ID + Face
-                    Text(
-                      'Bukti Foto (${r.idLabel} & Wajah)',
-                      style: textTheme.labelMedium,
+                    Row(
+                      children: [
+                        Text(
+                          'Bukti Foto (${r.idLabel} & Wajah)',
+                          style: textTheme.labelMedium,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '(Ketuk untuk perbesar / download)',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: p.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: [
-                        _PhotoCard(
-                          label: 'Foto ${r.idLabel}',
-                          path: r.idCardPhotoPath,
-                          services: widget.services,
-                        ),
-                        if (r.facePhotoPath != null &&
-                            r.facePhotoPath!.isNotEmpty)
-                          _PhotoCard(
-                            label: 'Foto Wajah Tamu',
-                            path: r.facePhotoPath!,
-                            services: widget.services,
-                          ),
-                      ],
+                    Builder(
+                      builder: (context) {
+                        final dateTag = DateFormatters.dateShort(r.createdAt)
+                            .replaceAll('/', '-');
+                        final sub =
+                            '${r.visitorName} · ${DateFormatters.dateTime(r.createdAt)}';
+                        return Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            EvidenceThumbnailCard(
+                              label: 'Foto ${r.idLabel}',
+                              path: r.idCardPhotoPath,
+                              fileName:
+                                  'curiga_id_${r.visitorName}_$dateTag.jpg',
+                              subtitle: sub,
+                              services: widget.services,
+                              width: 156,
+                              imageHeight: 102,
+                            ),
+                            if (r.facePhotoPath != null &&
+                                r.facePhotoPath!.isNotEmpty)
+                              EvidenceThumbnailCard(
+                                label: 'Foto Wajah Tamu',
+                                path: r.facePhotoPath!,
+                                fileName:
+                                    'curiga_wajah_${r.visitorName}_$dateTag.jpg',
+                                subtitle: sub,
+                                services: widget.services,
+                                width: 156,
+                                imageHeight: 102,
+                              ),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 16),
 
@@ -390,68 +422,6 @@ class _SuspiciousReportSheetState extends State<SuspiciousReportSheet> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _PhotoCard extends StatelessWidget {
-  const _PhotoCard({
-    required this.label,
-    required this.path,
-    required this.services,
-  });
-
-  final String label;
-  final String path;
-  final AppServices services;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final localBytes = services.imageStorageRepository.getLocalPreviewBytes(path);
-    return Container(
-      width: 148,
-      decoration: BoxDecoration(
-        color: p.surfaceSubtle,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: p.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: 100,
-            width: double.infinity,
-            child: localBytes != null
-                ? Image.memory(localBytes, fit: BoxFit.cover)
-                : FutureBuilder<String?>(
-                    future: services.imageStorageRepository.getSignedUrl(path),
-                    builder: (context, snap) {
-                      if (snap.hasData && snap.data != null) {
-                        return Image.network(snap.data!, fit: BoxFit.cover);
-                      }
-                      return Center(
-                        child: Icon(
-                          LucideIcons.image,
-                          size: 22,
-                          color: p.textMuted,
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ),
-        ],
       ),
     );
   }

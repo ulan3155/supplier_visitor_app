@@ -8,6 +8,7 @@ import '../models/app_user.dart';
 import '../models/identity_type.dart';
 import '../models/visit.dart';
 import 'checkout_confirm_dialog.dart';
+import 'evidence_photo_viewer.dart';
 import 'visitor_card_badge.dart';
 
 class VisitDetailSheet extends StatelessWidget {
@@ -805,18 +806,43 @@ class VisitDetailSheet extends StatelessWidget {
                     ],
                     if (evidencePaths.isNotEmpty) ...[
                       const SizedBox(height: 20),
-                      Text('Lampiran foto bukti', style: textTheme.labelMedium),
+                      Row(
+                        children: [
+                          Text(
+                            'Lampiran foto bukti',
+                            style: textTheme.labelMedium,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '(Ketuk untuk perbesar / download)',
+                            style: textTheme.labelSmall?.copyWith(
+                              color: p.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 12,
                         runSpacing: 12,
-                        children: evidencePaths
-                            .map((item) => _EvidenceTile(
-                                  label: item.$1,
-                                  path: item.$2,
-                                  services: services,
-                                ))
-                            .toList(),
+                        children: evidencePaths.map((item) {
+                          final dateTag = DateFormatters.dateShort(
+                            visit.checkInAt,
+                          ).replaceAll('/', '-');
+                          final slug = item.$1.toLowerCase().contains('surat')
+                              ? 'surat_tugas'
+                              : 'foto_wajah';
+                          return EvidenceThumbnailCard(
+                            label: item.$1,
+                            path: item.$2,
+                            fileName: '${slug}_${visit.visitorName}_$dateTag.jpg',
+                            subtitle:
+                                '${visit.displayPrimaryTitle} · ${DateFormatters.dateTime(visit.checkInAt)}',
+                            services: services,
+                            width: 144,
+                            imageHeight: 92,
+                          );
+                        }).toList(),
                       ),
                     ],
                   ],
@@ -921,69 +947,6 @@ class VisitDetailSheet extends StatelessWidget {
             ),
           );
         }),
-      ),
-    );
-  }
-}
-
-class _EvidenceTile extends StatelessWidget {
-  const _EvidenceTile({
-    required this.label,
-    required this.path,
-    required this.services,
-  });
-
-  final String label;
-  final String path;
-  final AppServices services;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final localBytes = services.imageStorageRepository.getLocalPreviewBytes(path);
-
-    return Container(
-      width: 112,
-      decoration: BoxDecoration(
-        color: p.surfaceSubtle,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: p.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: 76,
-            width: double.infinity,
-            child: localBytes != null
-                ? Image.memory(localBytes, fit: BoxFit.cover)
-                : FutureBuilder<String?>(
-                    future: services.imageStorageRepository.getSignedUrl(path),
-                    builder: (context, snap) {
-                      if (snap.hasData && snap.data != null) {
-                        return Image.network(snap.data!, fit: BoxFit.cover);
-                      }
-                      return Center(
-                        child: Icon(
-                          LucideIcons.image,
-                          size: 20,
-                          color: p.textMuted,
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ),
-        ],
       ),
     );
   }
