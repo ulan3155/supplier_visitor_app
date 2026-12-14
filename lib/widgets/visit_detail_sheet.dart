@@ -469,12 +469,8 @@ class VisitDetailSheet extends StatelessWidget {
                     if (visit.isActive)
                       FilledButton.icon(
                         onPressed: () => _handleCheckOut(context),
-                        icon: const Icon(LucideIcons.check, size: 16),
-                        label: Text(
-                          visit.hasVisitorCard
-                              ? 'Selesai (Kartu Kembali)'
-                              : 'Tandai Selesai / Keluar',
-                        ),
+                        icon: const Icon(LucideIcons.logOut, size: 16),
+                        label: const Text('Check-Out'),
                       )
                     else
                       OutlinedButton(

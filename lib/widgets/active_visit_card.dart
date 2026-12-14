@@ -171,8 +171,8 @@ class ActiveVisitCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 FilledButton.icon(
                   onPressed: onCheckOut,
-                  icon: const Icon(LucideIcons.check, size: 16),
-                  label: const Text('Selesai'),
+                  icon: const Icon(LucideIcons.logOut, size: 16),
+                  label: const Text('Check-Out'),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 36),
                     padding: const EdgeInsets.symmetric(
