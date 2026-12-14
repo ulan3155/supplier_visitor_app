@@ -230,7 +230,10 @@ void main() {
         suspicionReason: 'Foto tidak cocok dengan KTP',
         officerName: 'Petugas Andi',
       );
-      expect(summary, contains('[LAPORAN CURIGA / TINJAU TAMU - POSGATE]'));
+      expect(
+        summary,
+        contains('[LAPORAN CURIGA / TINJAU TAMU - VISITOR MANAGEMENT APP]'),
+      );
       expect(summary, contains('Budi Santoso'));
       expect(summary, contains('Motor · B 1234 XYZ'));
       expect(summary, contains('Foto tidak cocok dengan KTP'));

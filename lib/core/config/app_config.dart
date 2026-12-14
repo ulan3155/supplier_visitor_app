@@ -3,7 +3,7 @@
 class AppConfig {
   const AppConfig._();
 
-  static const String appName = 'PosGate';
+  static const String appName = 'Visitor Management App';
   static const String appSubtitle = 'Keamanan Kunjungan Pos Security';
   static const String defaultCompanyName = 'PT Nusantara Manufaktur';
   static const String defaultSiteLocation = 'Pos Security Gerbang Utama';

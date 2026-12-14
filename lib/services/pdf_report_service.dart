@@ -100,7 +100,7 @@ class PdfReportService {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                'PosGate — Log Keamanan Kunjungan Pos Security',
+                'Visitor Management App — Log Keamanan Kunjungan Pos Security',
                 style: const pw.TextStyle(fontSize: 8, color: inkSecondary),
               ),
               pw.Text(

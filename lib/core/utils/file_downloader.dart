@@ -46,7 +46,7 @@ class FileDownloader {
         .replaceAll(RegExp(r'[^a-z0-9._-]+'), '_')
         .replaceAll(RegExp(r'_+'), '_')
         .replaceAll(RegExp(r'^_+|_+$'), '');
-    if (cleaned.isEmpty) return 'lampiran_posgate$defaultExtension';
+    if (cleaned.isEmpty) return 'lampiran_visitor_app$defaultExtension';
     if (cleaned.endsWith('.jpg') ||
         cleaned.endsWith('.jpeg') ||
         cleaned.endsWith('.png') ||

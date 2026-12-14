@@ -477,7 +477,14 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Icon(LucideIcons.shieldCheck, size: 18, color: p.accentOn),
             ),
             const SizedBox(width: 12),
-            Text(AppConfig.appName, style: textTheme.headlineSmall),
+            Expanded(
+              child: Text(
+                AppConfig.appName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.headlineSmall,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -507,7 +514,14 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Icon(LucideIcons.shieldCheck, size: 20, color: p.accentOn),
             ),
             const SizedBox(width: 12),
-            Text(AppConfig.appName, style: textTheme.headlineMedium),
+            Expanded(
+              child: Text(
+                AppConfig.appName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.headlineMedium,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 20),

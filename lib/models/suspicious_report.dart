@@ -101,7 +101,7 @@ class SuspiciousReport {
     ].join(' · ');
 
     final lines = <String>[
-      '[LAPORAN CURIGA / TINJAU TAMU - POSGATE]',
+      '[LAPORAN CURIGA / TINJAU TAMU - VISITOR MANAGEMENT APP]',
       'Kategori: $categoryLabel ($personCount orang)',
       'Nama: ${visitorName.trim().isEmpty ? '-' : visitorName.trim()}',
       'Instansi: ${companyName.trim().isEmpty ? '-' : companyName.trim()}',

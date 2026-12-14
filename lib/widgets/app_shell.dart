@@ -199,8 +199,14 @@ class _AppShellState extends State<AppShell> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Text(AppConfig.appName),
-                        const Spacer(),
+                        const Expanded(
+                          child: Text(
+                            AppConfig.appName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         if (activeCount > 0)
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -581,7 +587,12 @@ class _AppShellState extends State<AppShell> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(AppConfig.appName, style: textTheme.titleMedium),
+                      Text(
+                        AppConfig.appName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleMedium,
+                      ),
                       Text(
                         'Pos Keamanan',
                         style: textTheme.labelSmall,
