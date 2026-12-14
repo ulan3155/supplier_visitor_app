@@ -487,12 +487,13 @@ class VisitValidationResult {
   final String? summaryMessage;
 }
 
-/// Validates Check-In drafts according to the 3 Visitor Management System modes:
-/// - Mode 1 (`reguler`): nama, jumlah_orang, no_hp, tujuan_pic, keperluan, jenis_identitas (visual),
+/// Validates Check-In drafts across the unified Visitor & Emergency modes:
+/// - `reguler` (Perorangan, 1 orang): nama, jumlah_orang, no_hp, tujuan_pic, keperluan, jenis_identitas (visual),
 ///   foto_wajah (live selfie), kartu_visitor (exact match == jumlah_orang), persetujuan_privasi.
-/// - Mode 2 (`instansi`): nama_instansi, nama_penanggung_jawab, no_hp, jumlah_orang, tujuan_pic,
-///   keperluan, jenis_identitas (visual), foto_wajah (ketua), kartu_visitor (== jumlah_orang OR collective).
-/// - Mode 3 (`darurat`): kategori_darurat, instansi_darurat, jumlah_personel, area_tujuan,
+/// - `instansi` (Rombongan, >1 orang): nama_penanggung_jawab, no_hp, jumlah_orang, tujuan_pic,
+///   keperluan, jenis_identitas (visual), foto_wajah (ketua), kartu_visitor (== jumlah_orang OR collective);
+///   `companyName` is optional so non-agency groups can check in seamlessly.
+/// - `darurat` (Fast-Track): kategori_darurat, instansi_darurat, jumlah_personel, area_tujuan,
 ///   pic_pengawal, kartu_visitor (optional if bypassCard == true).
 class VisitValidator {
   const VisitValidator._();
@@ -543,9 +544,6 @@ class VisitValidator {
         }
 
       case VisitCategory.instansi:
-        if (draft.companyName.trim().isEmpty) {
-          errors['companyName'] = 'Nama instansi / dinas wajib diisi';
-        }
         if (draft.visitorName.trim().isEmpty) {
           errors['visitorName'] = 'Nama penanggung jawab wajib diisi';
         }

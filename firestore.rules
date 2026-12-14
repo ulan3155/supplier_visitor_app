@@ -30,7 +30,7 @@ rules_version = '2';
 //   - visitCategory: string (required, enum: 'reguler' | 'instansi' | 'darurat')
 //   - emergencyCategory: string (required key, 0..60 chars; 1..60 required for 'darurat')
 //   - visitorName: string (required, 1..120 chars)
-//   - companyName: string (required key, 0..150 chars; 1..150 required for 'instansi' & 'darurat')
+//   - companyName: string (required key, 0..150 chars; 1..150 required for 'darurat', 0..150 optional for 'reguler' & 'instansi')
 //   - positionTitle: string (required key, 0..100 chars)
 //   - phoneNumber: string (required key, 0..30 chars; 6..30 required for 'reguler' & 'instansi')
 //   - personCount: number (required, 1..500)
@@ -361,7 +361,6 @@ service cloud.firestore {
             isValidString(data.facePhotoPath, 1, 300) &&
             data.visitorCardIds.size() == data.personCount) ||
           (data.visitCategory == 'instansi' &&
-            isValidString(data.companyName, 1, 150) &&
             isValidString(data.phoneNumber, 6, 30) &&
             data.idVerifiedVisually == true &&
             isValidString(data.facePhotoPath, 1, 300) &&

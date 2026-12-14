@@ -53,11 +53,11 @@ void main() {
       expect(VisitValidator.validateDraft(valid).isValid, isTrue);
     });
 
-    test('Mode 2 Instansi: supports exact cards or Kartu Kolektif / Tanpa Kartu Satuan', () {
+    test('Mode 2 Rombongan: supports optional companyName, exact cards, or Kartu Kolektif', () {
       const collectiveValid = VisitDraft(
         visitCategory: VisitCategory.instansi,
         visitorName: 'Ibu Sari',
-        companyName: 'Dinas Tenaga Kerja',
+        companyName: '', // optional for non-agency groups
         positionTitle: 'Kepala Seksi',
         phoneNumber: '081234567890',
         personCount: 12,
