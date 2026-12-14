@@ -426,8 +426,9 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    // Strict admin metadata correction validator (supports legacy visits without
-    // requiring 3-mode creation fields, while strictly bounding all editable keys)
+    // Strict admin metadata correction validator (allows editing Check-In/Out
+    // metadata on both 36-field and legacy visits while keeping audit trail,
+    // card inventory, photo paths, and visitCategory strictly immutable)
     function isValidVisitAdminCorrection(data, prev) {
       let editableFields = [
         'visitorName',
@@ -437,6 +438,15 @@ service cloud.firestore {
         'hostTarget',
         'vehiclePlate',
         'notes',
+        'emergencyCategory',
+        'positionTitle',
+        'personCount',
+        'vehicleType',
+        'escortName',
+        'participantList',
+        'guaranteedIdType',
+        'guaranteedIdTypeOther',
+        'checkOutNotes',
         'updatedAt'
       ];
       return data.diff(prev).affectedKeys().hasOnly(editableFields) &&
@@ -448,6 +458,26 @@ service cloud.firestore {
         isValidString(data.hostTarget, 1, 150) &&
         isValidString(data.vehiclePlate, 0, 30) &&
         isValidString(data.notes, 0, 500) &&
+        (!('emergencyCategory' in data) ||
+          isValidString(data.emergencyCategory, 0, 60)) &&
+        (!('positionTitle' in data) ||
+          isValidString(data.positionTitle, 0, 100)) &&
+        (!('personCount' in data) ||
+          (data.personCount is number &&
+            data.personCount >= 1 &&
+            data.personCount <= 500)) &&
+        (!('vehicleType' in data) ||
+          isValidString(data.vehicleType, 0, 40)) &&
+        (!('escortName' in data) ||
+          isValidString(data.escortName, 0, 120)) &&
+        (!('participantList' in data) ||
+          isValidString(data.participantList, 0, 2000)) &&
+        (!('guaranteedIdType' in data) ||
+          isValidIdType(data.guaranteedIdType)) &&
+        (!('guaranteedIdTypeOther' in data) ||
+          isValidString(data.guaranteedIdTypeOther, 0, 60)) &&
+        (!('checkOutNotes' in data) ||
+          isValidString(data.checkOutNotes, 0, 500)) &&
         data.updatedAt is timestamp;
     }
 
@@ -728,10 +758,10 @@ service cloud.firestore {
         // Security check-out transition: 'dipinjam' -> 'selesai' (new & legacy visits)
         (isActiveUser() &&
           isValidVisitCheckOutUpdate(request.resource.data, resource.data)) ||
-        // Admin data correction (full 36-field schema OR bounded metadata edits on legacy visits)
+        // Admin metadata correction (both 36-field and legacy visits; audit trail,
+        // card inventory, photo paths, and visitCategory remain strictly immutable)
         (isAdmin() &&
-          (isValidVisit(request.resource.data) ||
-            isValidVisitAdminCorrection(request.resource.data, resource.data)))
+          isValidVisitAdminCorrection(request.resource.data, resource.data))
       );
 
       allow delete: if isAdmin();

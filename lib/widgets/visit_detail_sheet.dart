@@ -5,6 +5,7 @@ import '../core/di/app_services.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/date_formatters.dart';
 import '../models/app_user.dart';
+import '../models/identity_type.dart';
 import '../models/visit.dart';
 import 'checkout_confirm_dialog.dart';
 import 'visitor_card_badge.dart';
@@ -75,99 +76,477 @@ class VisitDetailSheet extends StatelessWidget {
     }
   }
 
+  static const List<String> _vehicleTypes = [
+    '',
+    'Motor',
+    'Mobil',
+    'Pick-up / Mobil Box',
+    'Truk / Kendaraan Berat',
+    'Bus / Minibus',
+    'Ambulans / Damkar / Dinas',
+    'Sepeda',
+    'Tanpa Kendaraan',
+    'Lainnya',
+  ];
+
+  static const List<IdentityType> _editableIdTypes = [
+    IdentityType.ktp,
+    IdentityType.sim,
+    IdentityType.paspor,
+    IdentityType.idCard,
+    IdentityType.kartuPelajar,
+    IdentityType.lainnya,
+  ];
+
   Future<void> _handleEdit(BuildContext context) async {
     final visitorCtrl = TextEditingController(text: visit.visitorName);
     final companyCtrl = TextEditingController(text: visit.companyName);
+    final positionCtrl = TextEditingController(text: visit.positionTitle);
     final phoneCtrl = TextEditingController(text: visit.phoneNumber);
+    final personCountCtrl = TextEditingController(text: '${visit.personCount}');
     final purposeCtrl = TextEditingController(text: visit.visitPurpose);
     final hostCtrl = TextEditingController(text: visit.hostTarget);
+    final escortCtrl = TextEditingController(text: visit.escortName);
     final plateCtrl = TextEditingController(text: visit.vehiclePlate);
+    final participantListCtrl =
+        TextEditingController(text: visit.participantList);
+    final idTypeOtherCtrl =
+        TextEditingController(text: visit.guaranteedIdTypeOther);
     final notesCtrl = TextEditingController(text: visit.notes);
+    final checkOutNotesCtrl = TextEditingController(text: visit.checkOutNotes);
+
+    var selectedVehicleType = visit.vehicleType.trim();
+    final vehicleOptions = [
+      ..._vehicleTypes,
+      if (selectedVehicleType.isNotEmpty &&
+          !_vehicleTypes.contains(selectedVehicleType))
+        selectedVehicleType,
+    ];
+    var selectedEmergencyCategory = visit.emergencyCategory.trim();
+    var selectedIdType = _editableIdTypes.contains(visit.guaranteedIdType)
+        ? visit.guaranteedIdType
+        : IdentityType.ktp;
+    String? formError;
 
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => Dialog(
-        insetPadding: const EdgeInsets.all(20),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Koreksi data kunjungan (Admin)',
-                  style: Theme.of(ctx).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: visitorCtrl,
-                  decoration: const InputDecoration(labelText: 'Nama pengunjung'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: companyCtrl,
-                  decoration: const InputDecoration(labelText: 'Instansi / perusahaan'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneCtrl,
-                  decoration: const InputDecoration(labelText: 'No. HP'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: purposeCtrl,
-                  decoration: const InputDecoration(labelText: 'Keperluan kunjungan'),
-                ),
-                const SizedBox(height: 12),
-                Row(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final p = ctx.palette;
+          final textTheme = Theme.of(ctx).textTheme;
+          final currentCount =
+              (int.tryParse(personCountCtrl.text.trim()) ?? 1).clamp(1, 500);
+          final isDarurat = visit.visitCategory == VisitCategory.darurat;
+          final showParticipants =
+              visit.visitCategory == VisitCategory.instansi ||
+                  currentCount > 1 ||
+                  participantListCtrl.text.trim().isNotEmpty;
+
+          Widget pair(Widget left, Widget right) {
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 460) {
+                  return Column(
+                    children: [
+                      left,
+                      const SizedBox(height: 12),
+                      right,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: hostCtrl,
-                        decoration: const InputDecoration(labelText: 'Tujuan / menemui'),
+                    Expanded(child: left),
+                    const SizedBox(width: 10),
+                    Expanded(child: right),
+                  ],
+                );
+              },
+            );
+          }
+
+          return Dialog(
+            insetPadding: const EdgeInsets.all(16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 580, maxHeight: 720),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 14, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Koreksi data kunjungan (Admin)',
+                                style: textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Mode ${visit.visitCategory.label} · ${visit.displayCardTag}',
+                                style: textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(false),
+                          icon: const Icon(LucideIcons.x, size: 18),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (formError != null) ...[
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: p.dangerTint,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: p.danger.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Text(
+                                formError!,
+                                style: textTheme.bodySmall
+                                    ?.copyWith(color: p.danger),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (isDarurat) ...[
+                            Text(
+                              'Kategori darurat',
+                              style: textTheme.labelMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: EmergencyCategories.all.map((cat) {
+                                final selected =
+                                    selectedEmergencyCategory == cat;
+                                return ChoiceChip(
+                                  showCheckmark: false,
+                                  selected: selected,
+                                  label: Text(cat),
+                                  selectedColor: p.dangerTint,
+                                  side: BorderSide(
+                                    color: selected ? p.danger : p.border,
+                                  ),
+                                  labelStyle: textTheme.labelMedium?.copyWith(
+                                    color:
+                                        selected ? p.danger : p.textPrimary,
+                                  ),
+                                  onSelected: (_) => setDialogState(() {
+                                    selectedEmergencyCategory =
+                                        selected ? '' : cat;
+                                  }),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          pair(
+                            TextField(
+                              controller: visitorCtrl,
+                              decoration: InputDecoration(
+                                labelText: isDarurat
+                                    ? 'Nama petugas / unit darurat *'
+                                    : (visit.visitCategory ==
+                                            VisitCategory.instansi
+                                        ? 'Nama perwakilan / ketua *'
+                                        : 'Nama pengunjung *'),
+                              ),
+                            ),
+                            TextField(
+                              controller: companyCtrl,
+                              decoration: InputDecoration(
+                                labelText: isDarurat
+                                    ? 'Asal unit / instansi darurat'
+                                    : 'Instansi / perusahaan',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          pair(
+                            TextField(
+                              controller: phoneCtrl,
+                              keyboardType: TextInputType.phone,
+                              style: AppTheme.mono(
+                                color: p.textPrimary,
+                                fontSize: 13,
+                              ),
+                              decoration: const InputDecoration(
+                                labelText: 'No. HP',
+                              ),
+                            ),
+                            TextField(
+                              controller: positionCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Jabatan (opsional)',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: personCountCtrl,
+                                  keyboardType: TextInputType.number,
+                                  onChanged: (_) => setDialogState(() {}),
+                                  style: AppTheme.mono(
+                                    color: p.textPrimary,
+                                    fontSize: 13,
+                                  ),
+                                  decoration: const InputDecoration(
+                                    labelText: 'Jumlah orang / personel *',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: p.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: p.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      onPressed: currentCount > 1
+                                          ? () => setDialogState(() {
+                                                personCountCtrl.text =
+                                                    '${currentCount - 1}';
+                                              })
+                                          : null,
+                                      icon: const Icon(
+                                        LucideIcons.minus,
+                                        size: 15,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed: currentCount < 500
+                                          ? () => setDialogState(() {
+                                                personCountCtrl.text =
+                                                    '${currentCount + 1}';
+                                              })
+                                          : null,
+                                      icon: const Icon(
+                                        LucideIcons.plus,
+                                        size: 15,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          pair(
+                            DropdownButtonFormField<String>(
+                              initialValue: selectedVehicleType,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Jenis kendaraan',
+                              ),
+                              items: vehicleOptions
+                                  .map(
+                                    (t) => DropdownMenuItem(
+                                      value: t,
+                                      child: Text(
+                                        t.isEmpty ? 'Tidak dicatat' : t,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setDialogState(
+                                    () => selectedVehicleType = v,
+                                  );
+                                }
+                              },
+                            ),
+                            TextField(
+                              controller: plateCtrl,
+                              textCapitalization: TextCapitalization.characters,
+                              style: AppTheme.mono(
+                                color: p.textPrimary,
+                                fontSize: 13,
+                              ),
+                              decoration: const InputDecoration(
+                                labelText: 'Nomor Polisi (Nopol)',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          pair(
+                            TextField(
+                              controller: hostCtrl,
+                              decoration: InputDecoration(
+                                labelText: isDarurat
+                                    ? 'Lokasi / area darurat *'
+                                    : 'Tujuan / PIC *',
+                              ),
+                            ),
+                            TextField(
+                              controller: escortCtrl,
+                              decoration: InputDecoration(
+                                labelText: visit.visitCategory ==
+                                        VisitCategory.instansi
+                                    ? 'Pendamping / Liaison Officer'
+                                    : 'Pendamping / pengawal',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: purposeCtrl,
+                            decoration: InputDecoration(
+                              labelText: isDarurat
+                                  ? 'Alasan / kejadian darurat *'
+                                  : 'Keperluan kunjungan *',
+                            ),
+                          ),
+                          if (!isDarurat) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              'Jenis identitas yang diperlihatkan',
+                              style: textTheme.labelMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: _editableIdTypes.map((type) {
+                                final selected = selectedIdType == type;
+                                return ChoiceChip(
+                                  showCheckmark: false,
+                                  selected: selected,
+                                  label: Text(
+                                    type == IdentityType.idCard
+                                        ? 'ID Card Pegawai'
+                                        : type.label,
+                                  ),
+                                  onSelected: (_) => setDialogState(
+                                    () => selectedIdType = type,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            if (selectedIdType == IdentityType.lainnya) ...[
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: idTypeOtherCtrl,
+                                decoration: const InputDecoration(
+                                  labelText: 'Jenis identitas lainnya',
+                                ),
+                              ),
+                            ],
+                          ],
+                          if (showParticipants) ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: participantListCtrl,
+                              maxLines: 3,
+                              decoration: const InputDecoration(
+                                labelText: 'Daftar peserta rombongan',
+                                hintText: '1 nama per baris',
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: notesCtrl,
+                            maxLines: 2,
+                            decoration: const InputDecoration(
+                              labelText: 'Catatan / No. Surat Tugas',
+                            ),
+                          ),
+                          if (!visit.isActive) ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: checkOutNotesCtrl,
+                              maxLines: 2,
+                              decoration: const InputDecoration(
+                                labelText: 'Catatan Check-Out',
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: plateCtrl,
-                        decoration: const InputDecoration(labelText: 'Plat kendaraan'),
-                      ),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 12, 22, 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () => Navigator.of(ctx).pop(false),
+                          child: const Text('Batal'),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: () {
+                            final parsedCount =
+                                int.tryParse(personCountCtrl.text.trim());
+                            if (visitorCtrl.text.trim().isEmpty ||
+                                hostCtrl.text.trim().isEmpty ||
+                                purposeCtrl.text.trim().isEmpty) {
+                              setDialogState(() {
+                                formError =
+                                    'Nama, Tujuan/Lokasi, dan Keperluan tidak boleh kosong.';
+                              });
+                              return;
+                            }
+                            if (parsedCount == null ||
+                                parsedCount < 1 ||
+                                parsedCount > 500) {
+                              setDialogState(() {
+                                formError =
+                                    'Jumlah orang harus antara 1 sampai 500.';
+                              });
+                              return;
+                            }
+                            Navigator.of(ctx).pop(true);
+                          },
+                          child: const Text('Simpan koreksi'),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: notesCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Catatan'),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(ctx).pop(false),
-                      child: const Text('Batal'),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: () => Navigator.of(ctx).pop(true),
-                      child: const Text('Simpan koreksi'),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
 
     if (saved == true && context.mounted) {
       try {
+        final parsedCount =
+            (int.tryParse(personCountCtrl.text.trim()) ?? visit.personCount)
+                .clamp(1, 500);
         await services.visitRepository.updateVisitByAdmin(
           original: visit,
           visitorName: visitorCtrl.text,
@@ -177,6 +556,15 @@ class VisitDetailSheet extends StatelessWidget {
           hostTarget: hostCtrl.text,
           vehiclePlate: plateCtrl.text,
           notes: notesCtrl.text,
+          emergencyCategory: selectedEmergencyCategory,
+          positionTitle: positionCtrl.text,
+          personCount: parsedCount,
+          vehicleType: selectedVehicleType,
+          escortName: escortCtrl.text,
+          participantList: participantListCtrl.text,
+          guaranteedIdType: selectedIdType,
+          guaranteedIdTypeOther: idTypeOtherCtrl.text,
+          checkOutNotes: !visit.isActive ? checkOutNotesCtrl.text : null,
         );
         if (context.mounted) {
           Navigator.of(context).pop();
@@ -195,11 +583,17 @@ class VisitDetailSheet extends StatelessWidget {
 
     visitorCtrl.dispose();
     companyCtrl.dispose();
+    positionCtrl.dispose();
     phoneCtrl.dispose();
+    personCountCtrl.dispose();
     purposeCtrl.dispose();
     hostCtrl.dispose();
+    escortCtrl.dispose();
     plateCtrl.dispose();
+    participantListCtrl.dispose();
+    idTypeOtherCtrl.dispose();
     notesCtrl.dispose();
+    checkOutNotesCtrl.dispose();
   }
 
   Future<void> _handleDelete(BuildContext context) async {

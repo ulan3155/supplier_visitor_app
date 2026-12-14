@@ -51,6 +51,15 @@ abstract class VisitRepository {
     required String hostTarget,
     required String vehiclePlate,
     required String notes,
+    String? emergencyCategory,
+    String? positionTitle,
+    int? personCount,
+    String? vehicleType,
+    String? escortName,
+    String? participantList,
+    IdentityType? guaranteedIdType,
+    String? guaranteedIdTypeOther,
+    String? checkOutNotes,
   });
 
   /// Admin-only deletion (also frees all assigned VISITOR cards if still active).
@@ -346,8 +355,18 @@ class FirestoreVisitRepository implements VisitRepository {
     required String hostTarget,
     required String vehiclePlate,
     required String notes,
+    String? emergencyCategory,
+    String? positionTitle,
+    int? personCount,
+    String? vehicleType,
+    String? escortName,
+    String? participantList,
+    IdentityType? guaranteedIdType,
+    String? guaranteedIdTypeOther,
+    String? checkOutNotes,
   }) async {
-    await _visitsRef.doc(original.id).update({
+    final resolvedIdType = guaranteedIdType ?? original.guaranteedIdType;
+    final payload = <String, dynamic>{
       'visitorName': visitorName.trim(),
       'companyName': companyName.trim(),
       'phoneNumber': phoneNumber.trim(),
@@ -355,8 +374,21 @@ class FirestoreVisitRepository implements VisitRepository {
       'hostTarget': hostTarget.trim(),
       'vehiclePlate': vehiclePlate.trim().toUpperCase(),
       'notes': notes.trim(),
+      'emergencyCategory':
+          (emergencyCategory ?? original.emergencyCategory).trim(),
+      'positionTitle': (positionTitle ?? original.positionTitle).trim(),
+      'personCount': (personCount ?? original.personCount).clamp(1, 500),
+      'vehicleType': (vehicleType ?? original.vehicleType).trim(),
+      'escortName': (escortName ?? original.escortName).trim(),
+      'participantList': (participantList ?? original.participantList).trim(),
+      'guaranteedIdType': resolvedIdType.value,
+      'guaranteedIdTypeOther': resolvedIdType == IdentityType.lainnya
+          ? (guaranteedIdTypeOther ?? original.guaranteedIdTypeOther).trim()
+          : '',
+      if (checkOutNotes != null) 'checkOutNotes': checkOutNotes.trim(),
       'updatedAt': Timestamp.fromDate(DateTime.now()),
-    });
+    };
+    await _visitsRef.doc(original.id).update(payload);
   }
 
   @override
@@ -553,7 +585,17 @@ class SupabaseVisitRepository implements VisitRepository {
     required String hostTarget,
     required String vehiclePlate,
     required String notes,
+    String? emergencyCategory,
+    String? positionTitle,
+    int? personCount,
+    String? vehicleType,
+    String? escortName,
+    String? participantList,
+    IdentityType? guaranteedIdType,
+    String? guaranteedIdTypeOther,
+    String? checkOutNotes,
   }) async {
+    final resolvedIdType = guaranteedIdType ?? original.guaranteedIdType;
     await _client.from('kunjungan').update({
       'visitor_name': visitorName.trim(),
       'company_name': companyName.trim(),
@@ -562,6 +604,18 @@ class SupabaseVisitRepository implements VisitRepository {
       'host_target': hostTarget.trim(),
       'vehicle_plate': vehiclePlate.trim().toUpperCase(),
       'notes': notes.trim(),
+      'emergency_category':
+          (emergencyCategory ?? original.emergencyCategory).trim(),
+      'position_title': (positionTitle ?? original.positionTitle).trim(),
+      'person_count': (personCount ?? original.personCount).clamp(1, 500),
+      'vehicle_type': (vehicleType ?? original.vehicleType).trim(),
+      'escort_name': (escortName ?? original.escortName).trim(),
+      'participant_list': (participantList ?? original.participantList).trim(),
+      'guaranteed_id_type': resolvedIdType.value,
+      'guaranteed_id_type_other': resolvedIdType == IdentityType.lainnya
+          ? (guaranteedIdTypeOther ?? original.guaranteedIdTypeOther).trim()
+          : '',
+      if (checkOutNotes != null) 'check_out_notes': checkOutNotes.trim(),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }).eq('id', original.id);
   }
