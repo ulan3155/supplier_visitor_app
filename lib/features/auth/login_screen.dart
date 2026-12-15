@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,10 +26,8 @@ class _LoginScreenState extends State<LoginScreen> {
   static const _kDefaultDebugSecurityEmail = 'satpam.debug@posgate.local';
   static const _kDefaultDebugSecurityPass = 'Satpam123!';
 
-  final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
-  bool _isRegister = false;
   bool _obscurePassword = true;
   bool _loading = false;
   String? _error;
@@ -43,9 +40,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    if (kDebugMode) {
-      _loadSavedDebugAccounts();
-    }
+    _loadSavedDebugAccounts();
   }
 
   Future<void> _loadSavedDebugAccounts() async {
@@ -68,7 +63,6 @@ class _LoginScreenState extends State<LoginScreen> {
     required String email,
     required String password,
   }) async {
-    if (!kDebugMode) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (role == UserRole.admin) {
@@ -95,7 +89,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
@@ -104,12 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submit() async {
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
-    final name = _nameCtrl.text.trim();
 
-    if (_isRegister && name.isEmpty) {
-      setState(() => _error = 'Nama lengkap petugas wajib diisi');
-      return;
-    }
     if (email.isEmpty || !email.contains('@')) {
       setState(() => _error = 'Masukkan alamat email yang valid');
       return;
@@ -125,26 +113,15 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      final AppUser signedIn;
-      if (_isRegister) {
-        signedIn = await widget.services.authRepository.registerOfficer(
-          name: name,
-          email: email,
-          password: password,
-        );
-      } else {
-        signedIn = await widget.services.authRepository.signIn(
-          email: email,
-          password: password,
-        );
-      }
-      if (kDebugMode) {
-        await _saveDebugAccount(
-          role: signedIn.role,
-          email: email,
-          password: password,
-        );
-      }
+      final signedIn = await widget.services.authRepository.signIn(
+        email: email,
+        password: password,
+      );
+      await _saveDebugAccount(
+        role: signedIn.role,
+        email: email,
+        password: password,
+      );
     } on FirebaseAuthException catch (e) {
       setState(() => _error = _mapAuthError(e));
     } catch (e) {
@@ -155,7 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _debugQuickLogin(UserRole targetRole) async {
-    if (!kDebugMode || _loading) return;
+    if (_loading) return;
 
     if (targetRole == UserRole.admin) {
       var email = _savedDebugAdminEmail?.trim() ?? '';
@@ -288,7 +265,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Disimpan lokal di perangkat dev (hanya aktif saat mode debug).',
+                    'Disimpan lokal di browser/perangkat ini untuk akses cepat.',
                     style: Theme.of(ctx).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 16),
@@ -620,28 +597,15 @@ class _LoginScreenState extends State<LoginScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            _isRegister ? 'Daftar petugas pos' : 'Masuk ke pos security',
+            'Masuk ke pos security',
             style: textTheme.titleLarge,
           ),
           const SizedBox(height: 4),
           Text(
-            _isRegister
-                ? 'Akun baru otomatis mendapat peran Petugas Security.'
-                : 'Gunakan akun Firebase yang terdaftar di sistem.',
+            'Gunakan akun yang terdaftar oleh Admin pos.',
             style: textTheme.bodySmall,
           ),
           const SizedBox(height: 20),
-          if (_isRegister) ...[
-            TextField(
-              controller: _nameCtrl,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Nama petugas',
-                hintText: 'Contoh: Budi Santoso',
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
           TextField(
             controller: _emailCtrl,
             keyboardType: TextInputType.emailAddress,
@@ -704,106 +668,90 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: context.isDarkShift ? p.canvas : p.accentOn,
                     ),
                   )
-                : Text(_isRegister ? 'Daftar dan masuk' : 'Masuk'),
+                : const Text('Masuk'),
           ),
-          const SizedBox(height: 12),
-          TextButton(
-            onPressed: _loading
-                ? null
-                : () => setState(() {
-                      _isRegister = !_isRegister;
-                      _error = null;
-                    }),
-            child: Text(
-              _isRegister
-                  ? 'Sudah punya akun? Masuk di sini'
-                  : 'Belum punya akun? Daftar petugas baru',
+          const SizedBox(height: 16),
+          const Divider(height: 1),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: p.surfaceSubtle,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: p.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(LucideIcons.bug, size: 14, color: p.accentInk),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Debug Quick Login',
+                        style: textTheme.labelMedium?.copyWith(
+                          color: p.accentInk,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    PopupMenuButton<UserRole>(
+                      tooltip: 'Atur akun debug',
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        LucideIcons.settings2,
+                        size: 15,
+                        color: p.textMuted,
+                      ),
+                      onSelected: (role) => _showDebugCredentialsDialog(role),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: UserRole.admin,
+                          child: Text('Atur akun Debug Admin'),
+                        ),
+                        PopupMenuItem(
+                          value: UserRole.security,
+                          child: Text('Atur akun Debug Satpam'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loading
+                            ? null
+                            : () => _debugQuickLogin(UserRole.admin),
+                        icon: const Icon(LucideIcons.shield, size: 15),
+                        label: const Text('Admin'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _loading
+                            ? null
+                            : () => _debugQuickLogin(UserRole.security),
+                        icon: const Icon(LucideIcons.userCheck, size: 15),
+                        label: const Text('Satpam'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Admin: ${_savedDebugAdminEmail ?? 'belum diatur (klik untuk isi 1×)'} · Satpam: ${_savedDebugSecurityEmail ?? _kDefaultDebugSecurityEmail}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.labelSmall,
+                ),
+              ],
             ),
           ),
-          if (kDebugMode) ...[
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: p.surfaceSubtle,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: p.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(LucideIcons.bug, size: 14, color: p.accentInk),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Debug Quick Login',
-                          style: textTheme.labelMedium?.copyWith(
-                            color: p.accentInk,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      PopupMenuButton<UserRole>(
-                        tooltip: 'Atur akun debug',
-                        padding: EdgeInsets.zero,
-                        icon: Icon(
-                          LucideIcons.settings2,
-                          size: 15,
-                          color: p.textMuted,
-                        ),
-                        onSelected: (role) => _showDebugCredentialsDialog(role),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: UserRole.admin,
-                            child: Text('Atur akun Debug Admin'),
-                          ),
-                          PopupMenuItem(
-                            value: UserRole.security,
-                            child: Text('Atur akun Debug Satpam'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _loading
-                              ? null
-                              : () => _debugQuickLogin(UserRole.admin),
-                          icon: const Icon(LucideIcons.shield, size: 15),
-                          label: const Text('Admin'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _loading
-                              ? null
-                              : () => _debugQuickLogin(UserRole.security),
-                          icon: const Icon(LucideIcons.userCheck, size: 15),
-                          label: const Text('Satpam'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Admin: ${_savedDebugAdminEmail ?? 'belum diatur (klik untuk isi 1×)'} · Satpam: ${_savedDebugSecurityEmail ?? _kDefaultDebugSecurityEmail}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelSmall,
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
