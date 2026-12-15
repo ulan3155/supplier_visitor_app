@@ -367,17 +367,25 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   String _mapAuthError(FirebaseAuthException e) {
+    final msg = e.message?.trim() ?? '';
     return switch (e.code) {
       'user-not-found' ||
       'wrong-password' ||
       'invalid-credential' =>
-        'Email atau kata sandi tidak sesuai',
-      'email-already-in-use' => 'Email ini sudah terdaftar',
-      'weak-password' => 'Kata sandi terlalu lemah (minimal 6 karakter)',
-      'invalid-email' => 'Format email tidak valid',
+        'Email atau kata sandi salah, atau akun belum terdaftar di sistem ini.',
+      'email-already-in-use' => 'Email ini sudah terdaftar. Silakan masuk.',
+      'weak-password' => 'Kata sandi terlalu lemah (minimal 6 karakter).',
+      'invalid-email' => 'Format email tidak valid.',
+      'user-disabled' => 'Akun ini dinonaktifkan. Hubungi Admin pos.',
+      'operation-not-allowed' || 'configuration-not-found' =>
+        'Metode login Email/Password belum aktif di Firebase Console.',
+      'unauthorized-domain' =>
+        'Domain ini belum terdaftar di Authorized Domains Firebase Authentication.',
       'network-request-failed' => 'Koneksi internet bermasalah. Coba lagi.',
       'too-many-requests' => 'Terlalu banyak percobaan. Tunggu sebentar.',
-      _ => e.message ?? 'Gagal melakukan autentikasi (${e.code})',
+      _ => (msg.isNotEmpty && msg.toLowerCase() != 'error')
+          ? '$msg (${e.code})'
+          : 'Gagal melakukan autentikasi (${e.code}). Pastikan akun sudah terdaftar.',
     };
   }
 
