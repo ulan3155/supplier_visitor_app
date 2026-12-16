@@ -6,8 +6,10 @@ import '../core/di/app_services.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/date_formatters.dart';
 import '../models/app_user.dart';
+import '../models/pos_settings.dart';
 import '../models/suspicious_report.dart';
 import 'evidence_photo_viewer.dart';
+import 'polri_report_dialog.dart';
 import 'visitor_card_badge.dart';
 
 class SuspiciousReportSheet extends StatefulWidget {
@@ -16,17 +18,20 @@ class SuspiciousReportSheet extends StatefulWidget {
     required this.report,
     required this.currentUser,
     required this.services,
+    this.settings = PosSettings.defaults,
   });
 
   final SuspiciousReport report;
   final AppUser currentUser;
   final AppServices services;
+  final PosSettings settings;
 
   static Future<void> show(
     BuildContext context, {
     required SuspiciousReport report,
     required AppUser currentUser,
     required AppServices services,
+    PosSettings settings = PosSettings.defaults,
   }) {
     return showDialog<void>(
       context: context,
@@ -34,6 +39,7 @@ class SuspiciousReportSheet extends StatefulWidget {
         report: report,
         currentUser: currentUser,
         services: services,
+        settings: settings,
       ),
     );
   }
@@ -56,6 +62,16 @@ class _SuspiciousReportSheetState extends State<SuspiciousReportSheet> {
   void dispose() {
     _reviewNotesCtrl.dispose();
     super.dispose();
+  }
+
+  void _openPolriReport() {
+    PolriReportDialog.show(
+      context,
+      report: widget.report,
+      currentUser: widget.currentUser,
+      services: widget.services,
+      settings: widget.settings,
+    );
   }
 
   Future<void> _copySummary() async {
@@ -295,6 +311,55 @@ class _SuspiciousReportSheetState extends State<SuspiciousReportSheet> {
                           ],
                         );
                       },
+                    ),
+                    const SizedBox(height: 16),
+
+                    // POLRI ready-to-send escalation card
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: p.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: p.danger.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Laporan Resmi Siap Kirim ke POLRI',
+                                style: textTheme.labelLarge?.copyWith(
+                                  color: p.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'PDF resmi + bukti foto KTP/wajah, WhatsApp & Email SPKT',
+                                style: textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                          FilledButton.icon(
+                            onPressed: _openPolriReport,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.danger,
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(LucideIcons.shieldAlert, size: 15),
+                            label: const Text('Buat Laporan POLRI'),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
 

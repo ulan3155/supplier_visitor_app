@@ -8,11 +8,13 @@ import '../../core/di/app_services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/app_user.dart';
 import '../../models/identity_type.dart';
+import '../../models/pos_settings.dart';
 import '../../models/suspicious_report.dart';
 import '../../models/visit.dart';
 import '../../models/visitor_card.dart';
 import '../../repositories/image_storage_repository.dart';
 import '../../widgets/live_camera/live_camera_dialog.dart';
+import '../../widgets/polri_report_dialog.dart';
 import '../../widgets/pos_page_layout.dart';
 import '../../widgets/visitor_card_badge.dart';
 
@@ -32,6 +34,7 @@ class CheckInScreen extends StatefulWidget {
     required this.cards,
     required this.recentVisits,
     required this.onSaved,
+    this.settings = PosSettings.defaults,
   });
 
   final AppServices services;
@@ -39,6 +42,7 @@ class CheckInScreen extends StatefulWidget {
   final List<VisitorCard> cards;
   final List<Visit> recentVisits;
   final VoidCallback onSaved;
+  final PosSettings settings;
 
   @override
   State<CheckInScreen> createState() => _CheckInScreenState();
@@ -544,7 +548,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
       );
 
       final summary = _buildSuspiciousSummary();
-      await widget.services.suspiciousReportRepository.createReport(
+      final createdReport =
+          await widget.services.suspiciousReportRepository.createReport(
         forcedId: reportId,
         visitCategory: _category.value,
         visitorName: _visitorNameCtrl.text,
@@ -568,13 +573,43 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
       if (!mounted) return;
       _resetForm();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+
+      final openPolriNow = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Laporan Curiga Tersimpan'),
           content: Text(
-            'Laporan Curiga tersimpan & data otomatis disalin ke clipboard',
+            'Data tamu mencurigakan "${createdReport.visitorName}" dan bukti foto telah tersimpan (No. Ref: ${createdReport.polriReferenceNumber}).\n\nApakah ingin langsung membuka Laporan Resmi Siap Kirim ke POLRI (PDF + WhatsApp/Email)?',
           ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Nanti Saja'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.palette.danger,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(LucideIcons.shieldAlert, size: 15),
+              label: const Text('Buka Laporan POLRI'),
+            ),
+          ],
         ),
       );
+
+      if (!mounted) return;
+      if (openPolriNow == true) {
+        await PolriReportDialog.show(
+          context,
+          report: createdReport,
+          currentUser: widget.currentUser,
+          services: widget.services,
+          settings: widget.settings,
+        );
+      }
+      if (!mounted) return;
       widget.onSaved();
     } catch (e) {
       if (mounted) {

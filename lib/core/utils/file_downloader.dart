@@ -36,6 +36,14 @@ class FileDownloader {
     );
   }
 
+  static Future<Uint8List?> fetchBytes(String url) {
+    return impl.fetchBytesImpl(url);
+  }
+
+  static Future<bool> openExternalUrl(String url) {
+    return impl.openExternalUrlImpl(url);
+  }
+
   static String sanitizeFileName(
     String raw, {
     String defaultExtension = '.jpg',

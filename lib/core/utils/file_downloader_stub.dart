@@ -56,3 +56,16 @@ Future<void> openPdfImpl({
     onLayout: (_) async => resolved,
   );
 }
+
+Future<Uint8List?> fetchBytesImpl(String url) async {
+  if (url.trim().isEmpty) return null;
+  try {
+    return await _resolveBytes(url: url);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> openExternalUrlImpl(String url) async {
+  return false;
+}

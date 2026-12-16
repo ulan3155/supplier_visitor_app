@@ -14,10 +14,12 @@ import '../../models/visit.dart';
 import '../../repositories/image_storage_repository.dart';
 import '../../services/pdf_report_service.dart';
 import '../../widgets/evidence_photo_viewer.dart';
+import '../../widgets/polri_report_dialog.dart';
 import '../../widgets/pos_page_layout.dart';
+import '../../widgets/suspicious_report_sheet.dart';
 import '../../widgets/visitor_card_badge.dart';
 
-enum _ReportTab { laporan, arsip }
+enum _ReportTab { laporan, arsip, polri }
 
 enum _ArchiveMediaKind { fotoWajah, suratTugas, laporanCuriga }
 
@@ -404,8 +406,10 @@ class _ReportScreenState extends State<ReportScreen> {
 
         if (_activeTab == _ReportTab.laporan)
           _buildVisitReportTable(context)
+        else if (_activeTab == _ReportTab.arsip)
+          _buildMediaArchiveSection(context, allMedia)
         else
-          _buildMediaArchiveSection(context, allMedia),
+          _buildSuspiciousPolriSection(context),
       ],
     );
   }
@@ -420,19 +424,31 @@ class _ReportScreenState extends State<ReportScreen> {
         subtitle: 'Rekap tabel, ringkasan, dan export PDF',
         icon: LucideIcons.fileSpreadsheet,
         badge: '${_rangeVisits.length}',
+        isDanger: false,
       ),
       (
         tab: _ReportTab.arsip,
         title: 'Arsip Foto & Surat',
-        subtitle: 'Preview layar penuh & download foto wajah, surat tugas, curiga',
+        subtitle: 'Preview & download foto wajah, surat tugas, curiga',
         icon: LucideIcons.images,
         badge: '$mediaCount',
+        isDanger: false,
+      ),
+      (
+        tab: _ReportTab.polri,
+        title: 'Laporan Curiga (POLRI)',
+        subtitle: 'Dokumen & teks siap kirim langsung ke POLRI / SPKT',
+        icon: LucideIcons.shieldAlert,
+        badge: '${_suspiciousReports.length}',
+        isDanger: true,
       ),
     ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cols = constraints.maxWidth >= 560 ? 2 : 1;
+        final cols = constraints.maxWidth >= 820
+            ? 3
+            : (constraints.maxWidth >= 540 ? 2 : 1);
         const gap = 10.0;
         final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
         return Wrap(
@@ -440,6 +456,11 @@ class _ReportScreenState extends State<ReportScreen> {
           runSpacing: gap,
           children: tabs.map((item) {
             final selected = _activeTab == item.tab;
+            final activeBg = item.isDanger ? p.dangerTint : p.accentTint;
+            final activeBorder = item.isDanger ? p.danger : p.accent;
+            final activeInk = item.isDanger ? p.danger : p.accentInk;
+            final activeBadgeBg = item.isDanger ? p.danger : p.accent;
+            final activeBadgeFg = item.isDanger ? Colors.white : p.accentOn;
             return SizedBox(
               width: width,
               child: InkWell(
@@ -448,10 +469,10 @@ class _ReportScreenState extends State<ReportScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: selected ? p.accentTint : p.surface,
+                    color: selected ? activeBg : p.surface,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: selected ? p.accent : p.border,
+                      color: selected ? activeBorder : p.border,
                       width: selected ? 1.5 : 1,
                     ),
                   ),
@@ -460,7 +481,7 @@ class _ReportScreenState extends State<ReportScreen> {
                       Icon(
                         item.icon,
                         size: 18,
-                        color: selected ? p.accentInk : p.textMuted,
+                        color: selected ? activeInk : p.textMuted,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -469,8 +490,10 @@ class _ReportScreenState extends State<ReportScreen> {
                           children: [
                             Text(
                               item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: textTheme.titleSmall?.copyWith(
-                                color: selected ? p.accentInk : p.textPrimary,
+                                color: selected ? activeInk : p.textPrimary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -491,13 +514,13 @@ class _ReportScreenState extends State<ReportScreen> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: selected ? p.accent : p.surfaceSubtle,
+                          color: selected ? activeBadgeBg : p.surfaceSubtle,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           item.badge,
                           style: AppTheme.mono(
-                            color: selected ? p.accentOn : p.textSecondary,
+                            color: selected ? activeBadgeFg : p.textSecondary,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                           ),
@@ -880,6 +903,200 @@ class _ReportScreenState extends State<ReportScreen> {
                         ),
                       )
                       .toList(),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuspiciousPolriSection(BuildContext context) {
+    final p = context.palette;
+    final textTheme = Theme.of(context).textTheme;
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final start = DateTime(_startDate.year, _startDate.month, _startDate.day);
+    final end = DateTime(_endDate.year, _endDate.month, _endDate.day, 23, 59, 59);
+    final inRange = _suspiciousReports.where((r) {
+      final dt = r.createdAt.toLocal();
+      return !dt.isBefore(start) && !dt.isAfter(end);
+    }).toList();
+    final displayed = inRange.isNotEmpty ? inRange : _suspiciousReports;
+    final showingAllFallback = inRange.isEmpty && _suspiciousReports.isNotEmpty;
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(compact ? 16 : 24),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusCard),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: p.dangerTint,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: p.danger.withValues(alpha: 0.35)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(LucideIcons.shieldAlert, size: 18, color: p.danger),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Setiap laporan tamu mencurigakan dapat langsung dicetak/diunduh menjadi PDF Laporan Resmi POLRI (sudah termasuk foto KTP/identitas & foto wajah) atau dikirim langsung via WhatsApp / Email ke Polsek, Polres, atau SPKT setempat. Call Center Darurat POLRI: 110.',
+                    style: textTheme.bodySmall?.copyWith(color: p.textPrimary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (showingAllFallback) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Tidak ada laporan curiga pada rentang tanggal ini — menampilkan seluruh ${_suspiciousReports.length} laporan tersimpan.',
+              style: textTheme.labelSmall?.copyWith(color: p.textMuted),
+            ),
+          ],
+          const SizedBox(height: 16),
+          if (displayed.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Center(
+                child: Column(
+                  children: [
+                    Icon(
+                      LucideIcons.shieldCheck,
+                      size: 28,
+                      color: p.textMuted,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Belum ada laporan orang mencurigakan',
+                      style: textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Laporan dibuat otomatis saat petugas memilih "Tinjau Tamu" pada halaman Check-In.',
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: displayed.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final r = displayed[index];
+                final tone = switch (r.status) {
+                  SuspiciousReportStatus.terbuka => BadgeTone.overstay,
+                  SuspiciousReportStatus.ditinjau => BadgeTone.active,
+                  SuspiciousReportStatus.selesai => BadgeTone.completed,
+                };
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: p.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: r.isOpen
+                          ? p.danger.withValues(alpha: 0.35)
+                          : p.border,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          VisitorCardBadge(
+                            cardNumber: r.polriReferenceNumber,
+                            tone: tone,
+                          ),
+                          StatusLabel(label: r.status.label, tone: tone),
+                          Text(
+                            '${DateFormatters.dateTime(r.createdAt)} WIB',
+                            style: AppTheme.mono(
+                              color: p.textMuted,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '${r.visitorName}${r.companyName.trim().isNotEmpty ? ' · ${r.companyName.trim()}' : ''}',
+                        style: textTheme.titleSmall?.copyWith(
+                          color: p.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Alasan: ${r.suspicionReason}',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: p.danger,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Identitas: ${r.idLabel} · Kendaraan: ${r.vehicleSummary} · Pelapor: ${r.reportedByName}',
+                        style: textTheme.labelSmall,
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: () => PolriReportDialog.show(
+                              context,
+                              report: r,
+                              currentUser: widget.currentUser,
+                              services: widget.services,
+                              settings: widget.settings,
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.danger,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 36),
+                            ),
+                            icon: const Icon(LucideIcons.shieldAlert, size: 15),
+                            label: const Text('Siapkan Laporan POLRI'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => SuspiciousReportSheet.show(
+                              context,
+                              report: r,
+                              currentUser: widget.currentUser,
+                              services: widget.services,
+                              settings: widget.settings,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 36),
+                            ),
+                            icon: const Icon(LucideIcons.eye, size: 15),
+                            label: const Text('Detail & Bukti Foto'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 );
               },
             ),

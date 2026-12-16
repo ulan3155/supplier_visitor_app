@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../core/utils/date_formatters.dart';
 import 'identity_type.dart';
+import 'pos_settings.dart';
 
 enum SuspiciousReportStatus {
   terbuka,
@@ -79,6 +81,162 @@ class SuspiciousReport {
 
   String get idLabel => idType.displayLabel(idTypeOther);
   bool get isOpen => status != SuspiciousReportStatus.selesai;
+
+  String get vehicleSummary {
+    final parts = <String>[
+      if (vehicleType.trim().isNotEmpty &&
+          vehicleType.trim() != 'Tanpa Kendaraan')
+        vehicleType.trim(),
+      if (vehiclePlate.trim().isNotEmpty) vehiclePlate.trim().toUpperCase(),
+    ];
+    return parts.isEmpty ? 'Tanpa Kendaraan' : parts.join(' · ');
+  }
+
+  /// Formal reference code for Police / SPKT reporting, e.g. `LP-SEC/20261216/482910`.
+  String get polriReferenceNumber {
+    final dt = createdAt.toLocal();
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    final cleanedId = id.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toUpperCase();
+    final suffix = cleanedId.length >= 6
+        ? cleanedId.substring(cleanedId.length - 6)
+        : cleanedId.padLeft(6, '0');
+    return 'LP-SEC/$y$m$d/$suffix';
+  }
+
+  String get defaultPolriChronology {
+    final parts = <String>[
+      'Pada ${DateFormatters.dateTime(createdAt)} WIB, seseorang yang mengaku bernama ${visitorName.trim().isEmpty ? '-' : visitorName.trim()}${companyName.trim().isNotEmpty ? ' dari ${companyName.trim()}' : ''} mendatangi pos keamanan dengan tujuan ${hostTarget.trim().isEmpty ? '-' : hostTarget.trim()} untuk keperluan ${visitPurpose.trim().isEmpty ? '-' : visitPurpose.trim()}.',
+      'Saat verifikasi identitas ($idLabel) oleh petugas pos ($reportedByName), ditemukan indikasi mencurigakan: ${suspicionReason.trim().isEmpty ? '-' : suspicionReason.trim()}.',
+      if (reviewNotes.trim().isNotEmpty)
+        'Catatan tinjauan internal: ${reviewNotes.trim()}.',
+    ];
+    return parts.join(' ');
+  }
+
+  static const String defaultPolriInitialAction =
+      'Akses masuk ditahan di pos keamanan, petugas mengamankan dokumentasi foto identitas serta foto wajah terlapor, dan segera meneruskan laporan ini ke pihak Kepolisian (POLRI) untuk penanganan lebih lanjut.';
+
+  static String normalizeIndoWhatsAppNumber(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return '';
+    if (digits.startsWith('0')) return '62${digits.substring(1)}';
+    if (digits.startsWith('8')) return '62$digits';
+    return digits;
+  }
+
+  /// Generates a ready-to-send formal Indonesian police report text
+  /// for SPKT Polsek/Polres, Bhabinkamtibmas WhatsApp, Email, or Dumas Presisi.
+  String buildPolriTextReport({
+    PosSettings settings = PosSettings.defaults,
+    String targetPolriUnit = '',
+    String chronology = '',
+    String initialAction = '',
+    String reporterPhone = '',
+  }) {
+    final unit = targetPolriUnit.trim().isEmpty
+        ? 'Kepolisian Sektor / Resor Setempat (Cq. SPKT POLRI)'
+        : targetPolriUnit.trim();
+    final resolvedChronology =
+        chronology.trim().isEmpty ? defaultPolriChronology : chronology.trim();
+    final resolvedAction = initialAction.trim().isEmpty
+        ? defaultPolriInitialAction
+        : initialAction.trim();
+    final hasFace = facePhotoPath != null && facePhotoPath!.trim().isNotEmpty;
+    final hasIdPhoto = idCardPhotoPath.trim().isNotEmpty;
+
+    final lines = <String>[
+      '========================================',
+      'LAPORAN KEJADIAN ORANG MENCURIGAKAN',
+      'SIAP TINDAK LANJUT KEPOLISIAN (POLRI)',
+      '========================================',
+      'No. Referensi : $polriReferenceNumber',
+      'Kepada Yth.   : $unit',
+      'Tanggal/Jam   : ${DateFormatters.dateTime(createdAt)} WIB',
+      '',
+      'I. IDENTITAS PELAPOR & TKP',
+      '- Instansi Pelapor : ${settings.companyDisplayName}',
+      '- Lokasi / TKP     : ${settings.siteLocation.trim().isEmpty ? '-' : settings.siteLocation.trim()}',
+      '- Petugas Pelapor  : $reportedByName',
+      if (reporterPhone.trim().isNotEmpty)
+        '- Kontak Pelapor   : ${reporterPhone.trim()}',
+      if (reviewedByName != null && reviewedByName!.trim().isNotEmpty)
+        '- Supervisor/Admin : ${reviewedByName!.trim()}',
+      '',
+      'II. DATA TERLAPOR / ORANG MENCURIGAKAN',
+      '- Nama (Pengakuan) : ${visitorName.trim().isEmpty ? '-' : visitorName.trim()}',
+      '- Asal / Instansi  : ${companyName.trim().isEmpty ? 'Perorangan / Tidak disebutkan' : companyName.trim()}',
+      '- No. HP           : ${phoneNumber.trim().isEmpty ? '-' : phoneNumber.trim()}',
+      '- Kategori / Jml   : ${visitCategory.toUpperCase()} ($personCount orang)',
+      '- Identitas        : $idLabel',
+      '- Kendaraan        : $vehicleSummary',
+      '- Tujuan / PIC     : ${hostTarget.trim().isEmpty ? '-' : hostTarget.trim()}',
+      '- Keperluan Klaim  : ${visitPurpose.trim().isEmpty ? '-' : visitPurpose.trim()}',
+      '',
+      'III. ALASAN KECURIGAAN & KRONOLOGI',
+      '- Alasan Utama     : ${suspicionReason.trim().isEmpty ? '-' : suspicionReason.trim()}',
+      '- Kronologi        : $resolvedChronology',
+      '- Tindakan Awal    : $resolvedAction',
+      '',
+      'IV. BUKTI PENDUKUNG (TERLAMPIR DI PDF)',
+      '- Foto $idLabel : ${hasIdPhoto ? 'Tersedia (terlampir pada PDF Laporan POLRI)' : 'Belum tersedia'}',
+      '- Foto Wajah      : ${hasFace ? 'Tersedia (terlampir pada PDF Laporan POLRI)' : 'Belum tersedia'}',
+      '',
+      'Demikian laporan kejadian ini kami sampaikan dengan sebenarnya untuk dapat ditindaklanjuti sesuai prosedur hukum yang berlaku. Terima kasih.',
+      '',
+      'Hormat kami,',
+      '$reportedByName — Pos Keamanan ${settings.companyDisplayName}',
+      '(Darurat POLRI 24 Jam: Call Center 110)',
+    ];
+    return lines.join('\n');
+  }
+
+  String buildPolriWhatsAppUrl({
+    PosSettings settings = PosSettings.defaults,
+    String targetPolriUnit = '',
+    String chronology = '',
+    String initialAction = '',
+    String reporterPhone = '',
+    String policeWhatsAppNumber = '',
+  }) {
+    final text = buildPolriTextReport(
+      settings: settings,
+      targetPolriUnit: targetPolriUnit,
+      chronology: chronology,
+      initialAction: initialAction,
+      reporterPhone: reporterPhone,
+    );
+    final normalizedPhone = normalizeIndoWhatsAppNumber(policeWhatsAppNumber);
+    final encodedText = Uri.encodeComponent(text);
+    if (normalizedPhone.isEmpty) {
+      return 'https://wa.me/?text=$encodedText';
+    }
+    return 'https://wa.me/$normalizedPhone?text=$encodedText';
+  }
+
+  String buildPolriEmailUrl({
+    PosSettings settings = PosSettings.defaults,
+    String targetPolriUnit = '',
+    String chronology = '',
+    String initialAction = '',
+    String reporterPhone = '',
+    String policeEmail = '',
+  }) {
+    final subject = Uri.encodeComponent(
+      '[$polriReferenceNumber] Laporan Orang Mencurigakan — ${settings.companyDisplayName}',
+    );
+    final body = Uri.encodeComponent(
+      buildPolriTextReport(
+        settings: settings,
+        targetPolriUnit: targetPolriUnit,
+        chronology: chronology,
+        initialAction: initialAction,
+        reporterPhone: reporterPhone,
+      ),
+    );
+    return 'mailto:${policeEmail.trim()}?subject=$subject&body=$body';
+  }
 
   static String buildCopiedSummary({
     required String categoryLabel,

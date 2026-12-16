@@ -774,6 +774,7 @@ class _AppShellState extends State<AppShell> {
           currentUser: widget.currentUser,
           cards: cards,
           recentVisits: visits,
+          settings: settings,
           onSaved: () => setState(() => _selectedId = 'dashboard'),
         ),
       'checkout' => CheckOutScreen(

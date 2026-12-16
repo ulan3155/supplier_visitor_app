@@ -14,6 +14,7 @@ import '../../models/visitor_card.dart';
 import '../../widgets/active_visit_card.dart';
 import '../../widgets/card_number_checkout_dialog.dart';
 import '../../widgets/checkout_confirm_dialog.dart';
+import '../../widgets/polri_report_dialog.dart';
 import '../../widgets/pos_page_layout.dart';
 import '../../widgets/suspicious_report_sheet.dart';
 import '../../widgets/visit_detail_sheet.dart';
@@ -467,6 +468,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                         report: r,
                                         currentUser: widget.currentUser,
                                         services: widget.services,
+                                        settings: widget.settings,
                                       ),
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
@@ -517,6 +519,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                         TextOverflow.ellipsis,
                                                     style: textTheme.bodySmall,
                                                   ),
+                                                  const SizedBox(height: 8),
+                                                  OutlinedButton.icon(
+                                                    onPressed: () =>
+                                                        PolriReportDialog.show(
+                                                      context,
+                                                      report: r,
+                                                      currentUser:
+                                                          widget.currentUser,
+                                                      services: widget.services,
+                                                      settings: widget.settings,
+                                                    ),
+                                                    icon: Icon(
+                                                      LucideIcons.shieldAlert,
+                                                      size: 14,
+                                                      color: p.danger,
+                                                    ),
+                                                    label: Text(
+                                                      'Laporan POLRI',
+                                                      style: TextStyle(
+                                                        color: p.danger,
+                                                      ),
+                                                    ),
+                                                    style: OutlinedButton
+                                                        .styleFrom(
+                                                      minimumSize:
+                                                          const Size(0, 32),
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 4,
+                                                      ),
+                                                    ),
+                                                  ),
                                                 ],
                                               );
                                             }
@@ -561,6 +596,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                                 StatusLabel(
                                                   label: r.status.label,
                                                   tone: rTone,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                OutlinedButton.icon(
+                                                  onPressed: () =>
+                                                      PolriReportDialog.show(
+                                                    context,
+                                                    report: r,
+                                                    currentUser:
+                                                        widget.currentUser,
+                                                    services: widget.services,
+                                                    settings: widget.settings,
+                                                  ),
+                                                  icon: Icon(
+                                                    LucideIcons.shieldAlert,
+                                                    size: 14,
+                                                    color: p.danger,
+                                                  ),
+                                                  label: Text(
+                                                    'Laporan POLRI',
+                                                    style: TextStyle(
+                                                      color: p.danger,
+                                                    ),
+                                                  ),
+                                                  style:
+                                                      OutlinedButton.styleFrom(
+                                                    minimumSize:
+                                                        const Size(0, 32),
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 4,
+                                                    ),
+                                                  ),
                                                 ),
                                               ],
                                             );

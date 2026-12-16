@@ -65,6 +65,36 @@ Future<void> openPdfImpl({
   web.window.open(url, '_blank');
 }
 
+Future<Uint8List?> fetchBytesImpl(String url) async {
+  if (url.trim().isEmpty) return null;
+  try {
+    final response = await web.window.fetch(url.toJS).toDart;
+    if (!response.ok) return null;
+    final buffer = await response.arrayBuffer().toDart;
+    return buffer.toDart.asUint8List();
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<bool> openExternalUrlImpl(String url) async {
+  if (url.trim().isEmpty) return false;
+  try {
+    if (url.startsWith('mailto:') || url.startsWith('tel:')) {
+      final anchor = web.document.createElement('a') as web.HTMLAnchorElement;
+      anchor.href = url;
+      web.document.body?.append(anchor);
+      anchor.click();
+      anchor.remove();
+      return true;
+    }
+    web.window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 void _triggerBlobDownload(web.Blob blob, String fileName) {
   final objectUrl = web.URL.createObjectURL(blob);
   final anchor = web.document.createElement('a') as web.HTMLAnchorElement;
