@@ -23,6 +23,8 @@ class _LoginScreenState extends State<LoginScreen> {
   static const _kDebugAdminPass = 'posgate_debug_admin_pass';
   static const _kDebugSecurityEmail = 'posgate_debug_security_email';
   static const _kDebugSecurityPass = 'posgate_debug_security_pass';
+  static const _kDefaultDebugAdminEmail = 'admin@posgate.id';
+  static const _kDefaultDebugAdminPass = 'Admin123!';
   static const _kDefaultDebugSecurityEmail = 'satpam.debug@posgate.local';
   static const _kDefaultDebugSecurityPass = 'Satpam123!';
 
@@ -135,15 +137,12 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_loading) return;
 
     if (targetRole == UserRole.admin) {
-      var email = _savedDebugAdminEmail?.trim() ?? '';
-      var pass = _savedDebugAdminPass ?? '';
-      if (email.isEmpty || pass.isEmpty) {
-        final configured = await _showDebugCredentialsDialog(UserRole.admin);
-        if (!configured || !mounted) return;
-        email = _savedDebugAdminEmail?.trim() ?? '';
-        pass = _savedDebugAdminPass ?? '';
-      }
-      if (email.isEmpty || pass.isEmpty) return;
+      final email = (_savedDebugAdminEmail?.trim().isNotEmpty == true)
+          ? _savedDebugAdminEmail!.trim()
+          : _kDefaultDebugAdminEmail;
+      final pass = (_savedDebugAdminPass?.isNotEmpty == true)
+          ? _savedDebugAdminPass!
+          : _kDefaultDebugAdminPass;
 
       setState(() {
         _loading = true;
@@ -151,6 +150,11 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       try {
         final user = await widget.services.authRepository.signIn(
+          email: email,
+          password: pass,
+        );
+        await _saveDebugAccount(
+          role: UserRole.admin,
           email: email,
           password: pass,
         );
@@ -234,12 +238,12 @@ class _LoginScreenState extends State<LoginScreen> {
     final isAdmin = role == UserRole.admin;
     final emailCtrl = TextEditingController(
       text: isAdmin
-          ? (_savedDebugAdminEmail ?? '')
+          ? (_savedDebugAdminEmail ?? _kDefaultDebugAdminEmail)
           : (_savedDebugSecurityEmail ?? _kDefaultDebugSecurityEmail),
     );
     final passCtrl = TextEditingController(
       text: isAdmin
-          ? (_savedDebugAdminPass ?? '')
+          ? (_savedDebugAdminPass ?? _kDefaultDebugAdminPass)
           : (_savedDebugSecurityPass ?? _kDefaultDebugSecurityPass),
     );
     String? dialogError;
@@ -744,7 +748,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Admin: ${_savedDebugAdminEmail ?? 'belum diatur (klik untuk isi 1×)'} · Satpam: ${_savedDebugSecurityEmail ?? _kDefaultDebugSecurityEmail}',
+                  'Admin: ${_savedDebugAdminEmail ?? _kDefaultDebugAdminEmail} · Satpam: ${_savedDebugSecurityEmail ?? _kDefaultDebugSecurityEmail}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.labelSmall,
