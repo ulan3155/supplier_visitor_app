@@ -525,6 +525,8 @@ class VisitValidationResult {
 class VisitValidator {
   const VisitValidator._();
 
+  static const int maxRegulerPersonCount = 3;
+
   static VisitValidationResult validateDraft(VisitDraft draft) {
     final errors = <String, String>{};
     final selectedIds = draft.effectiveCardIds;
@@ -536,7 +538,12 @@ class VisitValidator {
         draft.assignmentLetterNumber.trim().isNotEmpty ||
         draft.notes.trim().isNotEmpty;
 
-    if (draft.personCount < 1 || draft.personCount > 500) {
+    if (draft.visitCategory == VisitCategory.reguler) {
+      if (draft.personCount < 1 || draft.personCount > maxRegulerPersonCount) {
+        errors['personCount'] =
+            'Mode Reguler maksimal $maxRegulerPersonCount orang (gunakan mode Instansi jika lebih dari $maxRegulerPersonCount orang)';
+      }
+    } else if (draft.personCount < 1 || draft.personCount > 500) {
       errors['personCount'] = 'Jumlah orang minimal 1 dan maksimal 500';
     }
 

@@ -137,8 +137,12 @@ class VisitDetailSheet extends StatelessWidget {
         builder: (ctx, setDialogState) {
           final p = ctx.palette;
           final textTheme = Theme.of(ctx).textTheme;
+          final isReguler = visit.visitCategory == VisitCategory.reguler;
+          final maxPersonCount =
+              isReguler ? VisitValidator.maxRegulerPersonCount : 500;
           final currentCount =
-              (int.tryParse(personCountCtrl.text.trim()) ?? 1).clamp(1, 500);
+              (int.tryParse(personCountCtrl.text.trim()) ?? 1)
+                  .clamp(1, maxPersonCount);
           final isDarurat = visit.visitCategory == VisitCategory.darurat;
           final showParticipants =
               visit.visitCategory == VisitCategory.instansi ||
@@ -317,8 +321,11 @@ class VisitDetailSheet extends StatelessWidget {
                                     color: p.textPrimary,
                                     fontSize: 13,
                                   ),
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                     labelText: 'Jumlah orang / personel *',
+                                    helperText: isReguler
+                                        ? 'Mode Reguler maksimal $maxPersonCount orang'
+                                        : null,
                                   ),
                                 ),
                               ),
@@ -345,7 +352,7 @@ class VisitDetailSheet extends StatelessWidget {
                                       ),
                                     ),
                                     IconButton(
-                                      onPressed: currentCount < 500
+                                      onPressed: currentCount < maxPersonCount
                                           ? () => setDialogState(() {
                                                 personCountCtrl.text =
                                                     '${currentCount + 1}';
@@ -523,10 +530,11 @@ class VisitDetailSheet extends StatelessWidget {
                             }
                             if (parsedCount == null ||
                                 parsedCount < 1 ||
-                                parsedCount > 500) {
+                                parsedCount > maxPersonCount) {
                               setDialogState(() {
-                                formError =
-                                    'Jumlah orang harus antara 1 sampai 500.';
+                                formError = isReguler
+                                    ? 'Mode Reguler maksimal $maxPersonCount orang.'
+                                    : 'Jumlah orang harus antara 1 sampai 500.';
                               });
                               return;
                             }
@@ -547,9 +555,12 @@ class VisitDetailSheet extends StatelessWidget {
 
     if (saved == true && context.mounted) {
       try {
+        final maxPersonCount = visit.visitCategory == VisitCategory.reguler
+            ? VisitValidator.maxRegulerPersonCount
+            : 500;
         final parsedCount =
             (int.tryParse(personCountCtrl.text.trim()) ?? visit.personCount)
-                .clamp(1, 500);
+                .clamp(1, maxPersonCount);
         await services.visitRepository.updateVisitByAdmin(
           original: visit,
           visitorName: visitorCtrl.text,

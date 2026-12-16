@@ -45,15 +45,35 @@ void main() {
         vehiclePlate: 'B 1234 XYZ',
         hostTarget: 'HRD & GA',
         visitPurpose: 'Meeting',
-        personCount: 2,
+        personCount: 3,
         guaranteedIdType: IdentityType.sim,
         idVerifiedVisually: true,
         privacyConsent: true,
         hasFacePhoto: true,
-        visitorCardIds: ['VIS-01', 'VIS-02'],
-        visitorCardNumbers: ['VIS-01', 'VIS-02'],
+        visitorCardIds: ['VIS-01', 'VIS-02', 'VIS-03'],
+        visitorCardNumbers: ['VIS-01', 'VIS-02', 'VIS-03'],
       );
       expect(VisitValidator.validateDraft(valid).isValid, isTrue);
+
+      const exceedsRegulerMax = VisitDraft(
+        visitCategory: VisitCategory.reguler,
+        visitorName: 'Budi Santoso',
+        companyName: 'PT Sinar',
+        phoneNumber: '081234567890',
+        vehiclePlate: 'B 1234 XYZ',
+        hostTarget: 'HRD & GA',
+        visitPurpose: 'Meeting',
+        personCount: 4,
+        guaranteedIdType: IdentityType.sim,
+        idVerifiedVisually: true,
+        privacyConsent: true,
+        hasFacePhoto: true,
+        visitorCardIds: ['VIS-01', 'VIS-02', 'VIS-03', 'VIS-04'],
+        visitorCardNumbers: ['VIS-01', 'VIS-02', 'VIS-03', 'VIS-04'],
+      );
+      final maxRes = VisitValidator.validateDraft(exceedsRegulerMax);
+      expect(maxRes.isValid, isFalse);
+      expect(maxRes.fieldErrors.containsKey('personCount'), isTrue);
     });
 
     test('Mode 2 Instansi: requires Instansi, Surat Tugas (no/foto), Nopol, LO, Identitas, and Kartu Khusus (foto wajah optional)', () {

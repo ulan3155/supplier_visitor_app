@@ -169,11 +169,20 @@ class _CheckInScreenState extends State<CheckInScreen> {
     if (mounted) setState(() {});
   }
 
-  int get _effectivePersonCount {
+  int get _maxPersonCount => _category == VisitCategory.reguler
+      ? VisitValidator.maxRegulerPersonCount
+      : 500;
+
+  int get _maxSelectableCards => _category == VisitCategory.reguler
+      ? VisitValidator.maxRegulerPersonCount
+      : 50;
+
+  int get _draftPersonCount {
     if (!_enablePersonCount) return 1;
-    final v = int.tryParse(_personCountCtrl.text.trim()) ?? 1;
-    return v.clamp(1, 500);
+    return int.tryParse(_personCountCtrl.text.trim()) ?? 0;
   }
+
+  int get _effectivePersonCount => _draftPersonCount.clamp(1, _maxPersonCount);
 
   String get _effectiveEscortName {
     if (_category == VisitCategory.instansi) {
@@ -243,13 +252,15 @@ class _CheckInScreenState extends State<CheckInScreen> {
         final current = int.tryParse(_personCountCtrl.text.trim()) ?? 1;
         if (current <= 1) {
           _personCountCtrl.text = '2';
+        } else if (current > _maxPersonCount) {
+          _personCountCtrl.text = '$_maxPersonCount';
         }
       }
     });
   }
 
   void _setPersonCount(int next) {
-    final clamped = next.clamp(1, 500);
+    final clamped = next.clamp(1, _maxPersonCount);
     setState(() {
       _personCountCtrl.text = '$clamped';
       if (_needsExactCardCount && _selectedCardIds.length > clamped) {
@@ -270,7 +281,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
   void _addCardFromDropdown(String? cardId) {
     if (cardId == null || cardId.isEmpty) return;
     setState(() {
-      if (!_selectedCardIds.contains(cardId) && _selectedCardIds.length < 50) {
+      if (!_selectedCardIds.contains(cardId) &&
+          _selectedCardIds.length < _maxSelectableCards) {
         _selectedCardIds.add(cardId);
         if (_needsExactCardCount &&
             _selectedCardIds.length > _effectivePersonCount) {
@@ -288,7 +300,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   }
 
   void _autoPickCards() {
-    final target = _effectivePersonCount.clamp(1, 50);
+    final target = _effectivePersonCount.clamp(1, _maxSelectableCards);
     final picked = _availableCards.take(target).map((c) => c.id).toList();
     setState(() {
       _selectedCardIds
@@ -597,7 +609,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
       positionTitle:
           _category == VisitCategory.instansi ? _positionTitleCtrl.text : '',
       phoneNumber: isDarurat ? '' : _phoneCtrl.text,
-      personCount: _effectivePersonCount,
+      personCount: _draftPersonCount,
       vehicleType: isDarurat && _vehiclePlateCtrl.text.trim().isEmpty
           ? ''
           : _vehicleType,
@@ -1056,9 +1068,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
             const SizedBox(height: 12),
             _buildPersonCountToggleBlock(
               context,
-              title: 'Lebih dari 1 orang? (Jumlah Orang)',
-              subtitleOff: 'Nonaktif — otomatis tercatat 1 orang',
-              subtitleOn: 'Aktif — masukkan jumlah tamu yang datang bersama',
+              title: 'Lebih dari 1 orang? (Maks. ${VisitValidator.maxRegulerPersonCount} orang)',
+              subtitleOff:
+                  'Nonaktif — otomatis tercatat 1 orang (Reguler maks. ${VisitValidator.maxRegulerPersonCount} orang)',
+              subtitleOn:
+                  'Aktif — maksimal ${VisitValidator.maxRegulerPersonCount} orang (lebih dari ${VisitValidator.maxRegulerPersonCount} orang gunakan mode Instansi)',
               errorText: errors['personCount'],
             ),
           ],
@@ -1775,7 +1789,16 @@ class _CheckInScreenState extends State<CheckInScreen> {
     String? errorText,
   }) {
     final p = context.palette;
+    final maxCount = _maxPersonCount;
+    final rawCount = _draftPersonCount;
     final count = _effectivePersonCount;
+    final liveLimitError = _enablePersonCount && rawCount > maxCount
+        ? (_category == VisitCategory.reguler
+            ? 'Mode Reguler maksimal $maxCount orang (gunakan mode Instansi jika lebih dari $maxCount orang)'
+            : 'Jumlah orang maksimal $maxCount')
+        : null;
+    final displayedError = liveLimitError ?? errorText;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1783,10 +1806,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
           child: TextField(
             controller: _personCountCtrl,
             keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             style: AppTheme.mono(color: p.textPrimary, fontSize: 13),
             decoration: InputDecoration(
               labelText: label,
-              errorText: errorText,
+              helperText: _category == VisitCategory.reguler
+                  ? 'Maksimal $maxCount orang untuk mode Reguler'
+                  : null,
+              errorText: displayedError,
             ),
           ),
         ),
@@ -1807,7 +1834,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ),
               IconButton(
                 onPressed:
-                    count < 500 ? () => _setPersonCount(count + 1) : null,
+                    count < maxCount ? () => _setPersonCount(count + 1) : null,
                 icon: const Icon(LucideIcons.plus, size: 15),
                 tooltip: 'Tambah',
               ),
@@ -2486,12 +2513,14 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 final remaining = _availableCards
                     .where((c) => !_selectedCardIds.contains(c.id))
                     .toList();
+                final reachedMaxCards =
+                    _selectedCardIds.length >= _maxSelectableCards;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     DropdownButtonFormField<String>(
                       key: ValueKey(
-                        'multi-card-${_selectedCardIds.length}-${remaining.length}',
+                        'multi-card-${_selectedCardIds.length}-${remaining.length}-$reachedMaxCards',
                       ),
                       initialValue: null,
                       isExpanded: true,
@@ -2503,9 +2532,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             const Icon(LucideIcons.creditCard, size: 16),
                       ),
                       hint: Text(
-                        remaining.isEmpty
-                            ? 'Semua kartu tersedia sudah dipilih'
-                            : 'Pilih nomor kartu untuk ditambahkan',
+                        reachedMaxCards
+                            ? 'Batas maksimal $_maxSelectableCards kartu tercapai'
+                            : (remaining.isEmpty
+                                ? 'Semua kartu tersedia sudah dipilih'
+                                : 'Pilih nomor kartu untuk ditambahkan'),
                       ),
                       items: remaining
                           .map(
@@ -2521,8 +2552,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
                             ),
                           )
                           .toList(),
-                      onChanged:
-                          remaining.isEmpty ? null : _addCardFromDropdown,
+                      onChanged: (remaining.isEmpty || reachedMaxCards)
+                          ? null
+                          : _addCardFromDropdown,
                     ),
                     if (_selectedCards.isNotEmpty) ...[
                       const SizedBox(height: 10),
