@@ -110,4 +110,97 @@ class VisitorCard {
     if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
     return DateTime.now();
   }
+
+  /// Natural comparator so `VIS-02` < `VIS-10` < `VIS-20` < `VIS-100`.
+  static int compareCardNumbers(String a, String b) {
+    final re = RegExp(r'^(.*?)(\d+)$');
+    final ma = re.firstMatch(a.trim().toUpperCase());
+    final mb = re.firstMatch(b.trim().toUpperCase());
+    if (ma != null && mb != null) {
+      final pa = ma.group(1)!;
+      final pb = mb.group(1)!;
+      final prefixCmp = pa.compareTo(pb);
+      if (prefixCmp != 0) return prefixCmp;
+      final na = int.tryParse(ma.group(2)!) ?? 0;
+      final nb = int.tryParse(mb.group(2)!) ?? 0;
+      if (na != nb) return na.compareTo(nb);
+    }
+    return a.compareTo(b);
+  }
+}
+
+/// Parses a card template such as `VIS-00` and generates sequential card
+/// numbers right after the highest existing card matching that prefix.
+class VisitorCardTemplate {
+  const VisitorCardTemplate({
+    required this.prefix,
+    required this.padWidth,
+  });
+
+  static const String defaultTemplate = 'VIS-00';
+
+  final String prefix;
+  final int padWidth;
+
+  String get normalizedTemplate => '$prefix${'0' * padWidth}';
+
+  String format(int number) =>
+      '$prefix${number.toString().padLeft(padWidth, '0')}';
+
+  factory VisitorCardTemplate.parse(String rawTemplate) {
+    var cleaned = rawTemplate.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '-');
+    if (cleaned.isEmpty) cleaned = defaultTemplate;
+
+    final match = RegExp(r'^(.*?)(\d+)$').firstMatch(cleaned);
+    if (match != null) {
+      final prefix = match.group(1) ?? '';
+      final digits = match.group(2) ?? '00';
+      if (prefix.isNotEmpty) {
+        return VisitorCardTemplate(
+          prefix: prefix,
+          padWidth: digits.length.clamp(2, 5),
+        );
+      }
+    }
+
+    final safePrefix = RegExp(r'[A-Z0-9_-]+$').hasMatch(cleaned)
+        ? (cleaned.endsWith('-') || cleaned.endsWith('_')
+            ? cleaned
+            : '$cleaned-')
+        : 'VIS-';
+    return VisitorCardTemplate(prefix: safePrefix, padWidth: 2);
+  }
+
+  /// Generates [count] next card numbers after existing cards.
+  List<String> nextCardNumbers({
+    required Iterable<VisitorCard> existingCards,
+    int count = 1,
+  }) {
+    final safeCount = count.clamp(1, 100);
+    final existingIds = existingCards
+        .map((c) => c.cardNumber.trim().toUpperCase())
+        .toSet();
+
+    var maxNumber = 0;
+    final matcher = RegExp('^${RegExp.escape(prefix)}(\\d+)\$');
+    for (final c in existingCards) {
+      final code = c.cardNumber.trim().toUpperCase();
+      final m = matcher.firstMatch(code);
+      if (m != null) {
+        final numVal = int.tryParse(m.group(1)!) ?? 0;
+        if (numVal > maxNumber) maxNumber = numVal;
+      }
+    }
+
+    final generated = <String>[];
+    var candidateNum = maxNumber + 1;
+    while (generated.length < safeCount) {
+      final code = format(candidateNum);
+      if (!existingIds.contains(code) && !generated.contains(code)) {
+        generated.add(code);
+      }
+      candidateNum++;
+    }
+    return generated;
+  }
 }

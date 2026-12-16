@@ -8,6 +8,10 @@ abstract class VisitorCardRepository {
   Stream<List<VisitorCard>> watchCards();
   Future<VisitorCard?> findByCode(String rawCode);
   Future<void> seedDefaultCards({int count = 20});
+  Future<List<VisitorCard>> generateCardsFromTemplate({
+    String template = VisitorCardTemplate.defaultTemplate,
+    int count = 1,
+  });
   Future<void> addCard(String rawCardNumber);
   Future<void> setCardDisabled(VisitorCard card, bool disabled);
   Future<void> deleteCard(VisitorCard card);
@@ -26,7 +30,9 @@ class FirestoreVisitorCardRepository implements VisitorCardRepository {
   Stream<List<VisitorCard>> watchCards() {
     return _cardsRef.snapshots().map((snap) {
       final cards = snap.docs.map(VisitorCard.fromFirestore).toList();
-      cards.sort((a, b) => a.cardNumber.compareTo(b.cardNumber));
+      cards.sort(
+        (a, b) => VisitorCard.compareCardNumbers(a.cardNumber, b.cardNumber),
+      );
       return cards;
     });
   }
@@ -62,6 +68,34 @@ class FirestoreVisitorCardRepository implements VisitorCardRepository {
       batch.set(_cardsRef.doc(card.id), card.toFirestore());
     }
     await batch.commit();
+  }
+
+  @override
+  Future<List<VisitorCard>> generateCardsFromTemplate({
+    String template = VisitorCardTemplate.defaultTemplate,
+    int count = 1,
+  }) async {
+    final existingSnap = await _cardsRef.get();
+    final existingCards = existingSnap.docs.map(VisitorCard.fromFirestore).toList();
+    final parsedTemplate = VisitorCardTemplate.parse(template);
+    final nextNumbers = parsedTemplate.nextCardNumbers(
+      existingCards: existingCards,
+      count: count,
+    );
+
+    final created = <VisitorCard>[];
+    final batch = _firestore.batch();
+    for (final rawCode in nextNumbers) {
+      final normalized = QrPayload.parseCardNumber(rawCode);
+      if (normalized == null) {
+        throw Exception('Template kartu tidak valid ($rawCode). Contoh: VIS-00');
+      }
+      final card = VisitorCard.create(normalized);
+      created.add(card);
+      batch.set(_cardsRef.doc(card.id), card.toFirestore());
+    }
+    await batch.commit();
+    return created;
   }
 
   @override
@@ -115,7 +149,13 @@ class SupabaseVisitorCardRepository implements VisitorCardRepository {
         .from('kartu_visitor')
         .stream(primaryKey: ['id'])
         .order('card_number', ascending: true)
-        .map((rows) => rows.map(VisitorCard.fromSupabase).toList());
+        .map((rows) {
+          final cards = rows.map(VisitorCard.fromSupabase).toList();
+          cards.sort(
+            (a, b) => VisitorCard.compareCardNumbers(a.cardNumber, b.cardNumber),
+          );
+          return cards;
+        });
   }
 
   @override
@@ -138,6 +178,34 @@ class SupabaseVisitorCardRepository implements VisitorCardRepository {
       return VisitorCard.create(code).toSupabase();
     });
     await _client.from('kartu_visitor').upsert(rows, onConflict: 'id');
+  }
+
+  @override
+  Future<List<VisitorCard>> generateCardsFromTemplate({
+    String template = VisitorCardTemplate.defaultTemplate,
+    int count = 1,
+  }) async {
+    final rows = await _client.from('kartu_visitor').select();
+    final existingCards =
+        (rows as List).map((r) => VisitorCard.fromSupabase(r)).toList();
+    final parsedTemplate = VisitorCardTemplate.parse(template);
+    final nextNumbers = parsedTemplate.nextCardNumbers(
+      existingCards: existingCards,
+      count: count,
+    );
+
+    final created = <VisitorCard>[];
+    for (final rawCode in nextNumbers) {
+      final normalized = QrPayload.parseCardNumber(rawCode);
+      if (normalized == null) {
+        throw Exception('Template kartu tidak valid ($rawCode). Contoh: VIS-00');
+      }
+      created.add(VisitorCard.create(normalized));
+    }
+    await _client
+        .from('kartu_visitor')
+        .insert(created.map((c) => c.toSupabase()).toList());
+    return created;
   }
 
   @override
