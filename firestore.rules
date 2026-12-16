@@ -33,7 +33,7 @@ rules_version = '2';
 //   - companyName: string (required key, 0..150 chars; 1..150 required for 'instansi' & 'darurat', optional for 'reguler')
 //   - positionTitle: string (required key, 0..100 chars)
 //   - phoneNumber: string (required key, 0..30 chars; 6..30 required for 'reguler' & 'instansi', optional for 'darurat')
-//   - personCount: number (required, 1..500)
+//   - personCount: int (required; 1..3 for 'reguler', 1..500 for 'instansi' & 'darurat')
 //   - vehicleType: string (required key, 0..40 chars)
 //   - vehiclePlate: string (required key, 0..30 chars; 1..30 required for 'reguler' & 'instansi', optional for 'darurat')
 //   - hostTarget: string (required, 1..150 chars)
@@ -216,6 +216,15 @@ service cloud.firestore {
       return value is string && value in ['reguler', 'instansi', 'darurat'];
     }
 
+    function isValidVisitPersonCount(category, count) {
+      return count is int &&
+        count >= 1 &&
+        (
+          (category == 'reguler' && count <= 3) ||
+          (category in ['instansi', 'darurat'] && count <= 500)
+        );
+    }
+
     function hasStoredVisitorCard(data) {
       return (('visitorCardId' in data) &&
           data.visitorCardId is string &&
@@ -319,9 +328,7 @@ service cloud.firestore {
         isValidString(data.companyName, 0, 150) &&
         isValidString(data.positionTitle, 0, 100) &&
         isValidString(data.phoneNumber, 0, 30) &&
-        data.personCount is number &&
-        data.personCount >= 1 &&
-        data.personCount <= 500 &&
+        isValidVisitPersonCount(data.visitCategory, data.personCount) &&
         isValidString(data.vehicleType, 0, 40) &&
         isValidString(data.vehiclePlate, 0, 30) &&
         isValidString(data.hostTarget, 1, 150) &&
@@ -451,6 +458,9 @@ service cloud.firestore {
         'assignmentLetterPhotoPath',
         'updatedAt'
       ];
+      let effectiveCategory = ('visitCategory' in data)
+        ? data.visitCategory
+        : 'reguler';
       return data.diff(prev).affectedKeys().hasOnly(editableFields) &&
         data.diff(prev).removedKeys().size() == 0 &&
         isValidString(data.visitorName, 1, 120) &&
@@ -465,9 +475,7 @@ service cloud.firestore {
         (!('positionTitle' in data) ||
           isValidString(data.positionTitle, 0, 100)) &&
         (!('personCount' in data) ||
-          (data.personCount is number &&
-            data.personCount >= 1 &&
-            data.personCount <= 500)) &&
+          isValidVisitPersonCount(effectiveCategory, data.personCount)) &&
         (!('vehicleType' in data) ||
           isValidString(data.vehicleType, 0, 40)) &&
         (!('escortName' in data) ||

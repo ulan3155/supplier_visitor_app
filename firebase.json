@@ -1,1 +1,74 @@
-{"auth":{"providers":{"emailPassword":true}},"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"},"hosting":{"public":"build/web","ignore":["firebase.json","**/.*","**/node_modules/**"],"rewrites":[{"source":"**","destination":"/index.html"}],"headers":[{"source":"/@(index.html|flutter_bootstrap.js|flutter_service_worker.js|version.json)","headers":[{"key":"Cache-Control","value":"no-cache, no-store, must-revalidate"}]},{"source":"**/*.@(js|css|wasm|png|jpg|jpeg|webp|svg|woff2|ttf|otf)","headers":[{"key":"Cache-Control","value":"public, max-age=31536000, immutable"}]}]},"flutter":{"platforms":{"android":{"default":{"projectId":"visitor-management-app-2b848","appId":"1:691325669030:android:570447f6fef688c550ae67","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"visitor-management-app-2b848","configurations":{"android":"1:691325669030:android:570447f6fef688c550ae67","web":"1:691325669030:web:d0eed9270ed04d6150ae67"}}}}}}
+{
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "hosting": {
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(png|jpg|jpeg|webp|svg|woff2|ttf|otf)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(html|js|css|json|wasm)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
+      }
+    ]
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "visitor-management-app-2b848",
+          "appId": "1:691325669030:android:570447f6fef688c550ae67",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "visitor-management-app-2b848",
+          "configurations": {
+            "android": "1:691325669030:android:570447f6fef688c550ae67",
+            "web": "1:691325669030:web:d0eed9270ed04d6150ae67"
+          }
+        }
+      }
+    }
+  }
+}
