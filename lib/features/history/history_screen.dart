@@ -47,6 +47,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
   _HistoryFilter _filter = _HistoryFilter.all;
   DateTimeRange? _dateRange;
 
+  bool _selectionMode = false;
+  final Set<String> _selectedIds = {};
+  bool _deleting = false;
+
+  bool get _isAdmin => widget.currentUser.isAdmin;
+
   @override
   void initState() {
     super.initState();
@@ -86,6 +92,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
         _items
           ..clear()
           ..addAll(page.items);
+        final validIds = _items.map((e) => e.id).toSet();
+        _selectedIds.removeWhere((id) => !validIds.contains(id));
+        if (_items.isEmpty) {
+          _selectionMode = false;
+        }
         _cursor = page.cursor;
         _hasMore = page.hasMore;
         _initialLoading = false;
@@ -137,6 +148,147 @@ class _HistoryScreenState extends State<HistoryScreen> {
       overstayHours: widget.settings.overstayHours,
     );
     if (mounted) _refresh();
+  }
+
+  void _toggleSelectionMode() {
+    if (!_isAdmin || _deleting) return;
+    setState(() {
+      _selectionMode = !_selectionMode;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleItemSelection(String visitId) {
+    if (!_isAdmin || _deleting) return;
+    setState(() {
+      if (!_selectedIds.add(visitId)) {
+        _selectedIds.remove(visitId);
+      }
+    });
+  }
+
+  Future<void> _confirmDeleteSingle(Visit visit) async {
+    if (!_isAdmin || _deleting) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus riwayat kunjungan'),
+        content: Text(
+          visit.isActive
+              ? 'Kunjungan "${visit.visitorName}" masih berstatus Dipinjam. Menghapus akan mengembalikan kartu ${visit.allCardsSummary} ke status Tersedia dan menghapus riwayat secara permanen.'
+              : 'Hapus riwayat kunjungan "${visit.visitorName}"${visit.companyName.trim().isNotEmpty ? ' (${visit.companyName.trim()})' : ''} secara permanen?',
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.palette.danger,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    setState(() => _deleting = true);
+    try {
+      await widget.services.visitRepository.deleteVisitByAdmin(visit);
+      if (!mounted) return;
+      setState(() {
+        _items.removeWhere((e) => e.id == visit.id);
+        _selectedIds.remove(visit.id);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Riwayat kunjungan berhasil dihapus')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal menghapus riwayat: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  Future<void> _confirmDeleteSelected() async {
+    if (!_isAdmin || _deleting || _selectedIds.isEmpty) return;
+    final targets =
+        _items.where((v) => _selectedIds.contains(v.id)).toList(growable: false);
+    if (targets.isEmpty) return;
+
+    final activeCount = targets.where((v) => v.isActive).length;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Hapus ${targets.length} riwayat terpilih?'),
+        content: Text(
+          activeCount > 0
+              ? 'Sebanyak ${targets.length} riwayat akan dihapus permanen ($activeCount di antaranya masih Dipinjam — kartu visitor terkait akan otomatis dikembalikan ke status Tersedia).'
+              : 'Sebanyak ${targets.length} riwayat kunjungan akan dihapus secara permanen dan tidak dapat dikembalikan.',
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.palette.danger,
+              foregroundColor: Colors.white,
+            ),
+            child: Text('Hapus ${targets.length} riwayat'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    setState(() => _deleting = true);
+    var deletedCount = 0;
+    String? lastError;
+    final deletedIds = <String>{};
+
+    for (final visit in targets) {
+      try {
+        await widget.services.visitRepository.deleteVisitByAdmin(visit);
+        deletedIds.add(visit.id);
+        deletedCount++;
+      } catch (e) {
+        lastError = e.toString().replaceFirst('Exception: ', '');
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _items.removeWhere((e) => deletedIds.contains(e.id));
+      _selectedIds.removeAll(deletedIds);
+      if (_selectedIds.isEmpty) {
+        _selectionMode = false;
+      }
+      _deleting = false;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          lastError == null
+              ? '$deletedCount riwayat kunjungan berhasil dihapus'
+              : '$deletedCount dari ${targets.length} riwayat dihapus. Sebagian gagal: $lastError',
+        ),
+      ),
+    );
   }
 
   Future<void> _pickRange() async {
@@ -212,11 +364,50 @@ class _HistoryScreenState extends State<HistoryScreen> {
       scrollController: _scrollController,
       onRefresh: _refresh,
       actions: [
-        OutlinedButton.icon(
-          onPressed: _initialLoading ? null : _refresh,
-          icon: const Icon(LucideIcons.refreshCw, size: 15),
-          label: const Text('Muat ulang'),
-        ),
+        if (_isAdmin && _selectionMode) ...[
+          FilledButton.icon(
+            onPressed: (_selectedIds.isEmpty || _deleting)
+                ? null
+                : _confirmDeleteSelected,
+            style: FilledButton.styleFrom(
+              backgroundColor: p.danger,
+              foregroundColor: Colors.white,
+            ),
+            icon: _deleting
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(LucideIcons.trash2, size: 15),
+            label: Text('Hapus (${_selectedIds.length})'),
+          ),
+          OutlinedButton(
+            onPressed: _deleting ? null : _toggleSelectionMode,
+            child: const Text('Batal'),
+          ),
+        ] else ...[
+          if (_isAdmin)
+            OutlinedButton.icon(
+              onPressed:
+                  (_initialLoading || _items.isEmpty || _deleting)
+                      ? null
+                      : _toggleSelectionMode,
+              icon: Icon(LucideIcons.trash2, size: 15, color: p.danger),
+              label: Text(
+                'Pilih & Hapus',
+                style: TextStyle(color: p.danger),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: (_initialLoading || _deleting) ? null : _refresh,
+            icon: const Icon(LucideIcons.refreshCw, size: 15),
+            label: const Text('Muat ulang'),
+          ),
+        ],
       ],
       children: [
 
@@ -264,6 +455,62 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
+
+                if (_isAdmin && _selectionMode && filtered.isNotEmpty) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.dangerTint,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusControl),
+                      border: Border.all(
+                        color: p.danger.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Mode Hapus Admin · ${_selectedIds.length} riwayat dipilih',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: p.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _deleting
+                              ? null
+                              : () {
+                                  final filteredIds =
+                                      filtered.map((e) => e.id).toSet();
+                                  final allSelected = filteredIds.every(
+                                    _selectedIds.contains,
+                                  );
+                                  setState(() {
+                                    if (allSelected) {
+                                      _selectedIds.removeAll(filteredIds);
+                                    } else {
+                                      _selectedIds.addAll(filteredIds);
+                                    }
+                                  });
+                                },
+                          child: Text(
+                            filtered.every((e) => _selectedIds.contains(e.id))
+                                ? 'Batal pilih semua'
+                                : 'Pilih semua (${filtered.length})',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
                 if (_initialLoading)
                   const Padding(
@@ -379,20 +626,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
               child: DataTable(
             headingRowColor: WidgetStatePropertyAll(p.surfaceSubtle),
             dividerThickness: 1,
-            columnSpacing: 20,
-            horizontalMargin: 20,
+            columnSpacing: 14,
+            horizontalMargin: 16,
             dataRowMinHeight: 56,
             dataRowMaxHeight: 68,
-            showCheckboxColumn: false,
-            columns: const [
-              DataColumn(label: Text('Kartu')),
-              DataColumn(label: Text('Pengunjung & Instansi')),
-              DataColumn(label: Text('Keperluan & Tujuan')),
-              DataColumn(label: Text('Lampiran')),
-              DataColumn(label: Text('Plat Kendaraan')),
-              DataColumn(label: Text('Masuk')),
-              DataColumn(label: Text('Keluar')),
-              DataColumn(label: Text('Status')),
+            showCheckboxColumn: _isAdmin && _selectionMode,
+            columns: [
+              const DataColumn(label: Text('Kartu')),
+              const DataColumn(label: Text('Pengunjung & Instansi')),
+              const DataColumn(label: Text('Keperluan & Tujuan')),
+              const DataColumn(label: Text('Lampiran')),
+              const DataColumn(label: Text('Plat Kendaraan')),
+              const DataColumn(label: Text('Masuk')),
+              const DataColumn(label: Text('Keluar')),
+              const DataColumn(label: Text('Status')),
+              if (_isAdmin && !_selectionMode)
+                const DataColumn(label: Text('Aksi')),
             ],
             rows: items.map((v) {
               final overstay = v.isOverstay(overstayHours);
@@ -402,8 +651,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   : (overstay || isDarurat)
                       ? BadgeTone.overstay
                       : (v.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
+              final isSelected =
+                  _isAdmin && _selectionMode && _selectedIds.contains(v.id);
               return DataRow(
-                onSelectChanged: (_) => _openDetail(v),
+                selected: isSelected,
+                onSelectChanged: (_) {
+                  if (_isAdmin && _selectionMode) {
+                    _toggleItemSelection(v.id);
+                  } else {
+                    _openDetail(v);
+                  }
+                },
                 cells: [
                   DataCell(
                     VisitorCardBadge(
@@ -412,37 +670,57 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ),
                   ),
                   DataCell(
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          v.visitorName,
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 190),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            v.visitorName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                        ),
-                        Text(
-                          [
-                            if (v.companyName.trim().isNotEmpty)
-                              v.companyName.trim(),
-                            if (v.phoneNumber.trim().isNotEmpty)
-                              v.phoneNumber.trim(),
-                          ].join(' · ').ifEmpty('-'),
-                          style: textTheme.labelSmall,
-                        ),
-                      ],
+                          Text(
+                            [
+                              if (v.companyName.trim().isNotEmpty)
+                                v.companyName.trim(),
+                              if (v.phoneNumber.trim().isNotEmpty)
+                                v.phoneNumber.trim(),
+                            ].join(' · ').ifEmpty('-'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   DataCell(
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(v.visitPurpose, style: textTheme.bodyMedium),
-                        if (v.hostTarget.isNotEmpty)
-                          Text(v.hostTarget, style: textTheme.labelSmall),
-                      ],
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 180),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            v.visitPurpose,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyMedium,
+                          ),
+                          if (v.hostTarget.isNotEmpty)
+                            Text(
+                              v.hostTarget,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.labelSmall,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   DataCell(_buildAttachmentBadges(context, v)),
@@ -472,6 +750,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       tone: tone,
                     ),
                   ),
+                  if (_isAdmin && !_selectionMode)
+                    DataCell(
+                      IconButton(
+                        onPressed:
+                            _deleting ? null : () => _confirmDeleteSingle(v),
+                        icon: Icon(
+                          LucideIcons.trash2,
+                          size: 16,
+                          color: p.danger,
+                        ),
+                        tooltip: 'Hapus riwayat (Admin)',
+                      ),
+                    ),
                 ],
               );
             }).toList(),
@@ -508,33 +799,76 @@ class _HistoryScreenState extends State<HistoryScreen> {
               : (overstay || isDarurat)
                   ? BadgeTone.overstay
                   : (v.hasVisitorCard ? BadgeTone.active : BadgeTone.neutral);
+          final isSelected =
+              _isAdmin && _selectionMode && _selectedIds.contains(v.id);
           return InkWell(
-            onTap: () => _openDetail(v),
-            child: Padding(
+            onTap: () {
+              if (_isAdmin && _selectionMode) {
+                _toggleItemSelection(v.id);
+              } else {
+                _openDetail(v);
+              }
+            },
+            child: Container(
+              color: isSelected ? p.dangerTint.withValues(alpha: 0.45) : null,
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      VisitorCardBadge(
-                        cardNumber: v.displayCardTag,
-                        tone: tone,
-                      ),
-                      StatusLabel(
-                        label: overstay ? 'Overstay' : v.activeStatusLabel,
-                        tone: tone,
-                      ),
-                      Text(
-                        DateFormatters.dateTime(v.checkInAt),
-                        style: AppTheme.mono(
-                          color: p.textMuted,
-                          fontSize: 11,
+                      if (_isAdmin && _selectionMode) ...[
+                        Checkbox(
+                          value: isSelected,
+                          visualDensity: VisualDensity.compact,
+                          onChanged: _deleting
+                              ? null
+                              : (_) => _toggleItemSelection(v.id),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            VisitorCardBadge(
+                              cardNumber: v.displayCardTag,
+                              tone: tone,
+                            ),
+                            StatusLabel(
+                              label:
+                                  overstay ? 'Overstay' : v.activeStatusLabel,
+                              tone: tone,
+                            ),
+                            Text(
+                              DateFormatters.dateTime(v.checkInAt),
+                              style: AppTheme.mono(
+                                color: p.textMuted,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                      if (_isAdmin && !_selectionMode)
+                        IconButton(
+                          onPressed:
+                              _deleting ? null : () => _confirmDeleteSingle(v),
+                          icon: Icon(
+                            LucideIcons.trash2,
+                            size: 16,
+                            color: p.danger,
+                          ),
+                          tooltip: 'Hapus riwayat (Admin)',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 34,
+                            minHeight: 34,
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 10),

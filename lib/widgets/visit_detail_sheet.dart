@@ -681,6 +681,7 @@ class VisitDetailSheet extends StatelessWidget {
   }
 
   Future<void> _handleDelete(BuildContext context) async {
+    if (!currentUser.isAdmin) return;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
